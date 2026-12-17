@@ -20,8 +20,10 @@ export const APP_VERSION = "1.0.0";
 
 export function loadConfig(env = process.env): Config {
   const publicUrl = (env.PUBLIC_URL ?? "http://127.0.0.1:8787").replace(/\/$/, "");
-  const cid = env.TICKTICK_CLIENT_ID?.trim();
-  const secret = env.TICKTICK_CLIENT_SECRET?.trim();
+  // Placeholders copied from .env.example ("your-client-id") must not be seeded as real credentials.
+  const real = (v?: string) => { const t = v?.trim(); return t && !/^your-|^changeme$|^<.*>$/i.test(t) ? t : undefined; };
+  const cid = real(env.TICKTICK_CLIENT_ID);
+  const secret = real(env.TICKTICK_CLIENT_SECRET);
   const icalSeed = (env.ICAL_URLS ?? "")
     .split(",")
     .map((s) => s.trim())

@@ -13,7 +13,7 @@ Needs Docker with Compose, and Tailscale on the host.
 ```sh
 git clone https://github.com/rhosiqs/personal-dashboard
 cd personal-dashboard
-cp .env.example .env        # fill in PUBLIC_URL and the TickTick app (see below)
+cp .env.example .env        # only PUBLIC_URL is needed; keys go in Settings (see below)
 mkdir -p data && sudo chown 1000:1000 data
 docker compose up -d --build
 ```
@@ -48,15 +48,30 @@ All variables are listed in [`.env.example`](.env.example). `.env` is git-ignore
 | Variable | Meaning |
 | --- | --- |
 | `PUBLIC_URL` | The tailnet URL the browser uses; builds the TickTick redirect |
-| `TICKTICK_CLIENT_ID`, `TICKTICK_CLIENT_SECRET`, `TICKTICK_REDIRECT_URI` | TickTick developer app. Copied into `data/secrets.json` on first boot; after that the copy there is used (Settings → TickTick can edit it) |
+| `TICKTICK_CLIENT_ID`, `TICKTICK_CLIENT_SECRET`, `TICKTICK_REDIRECT_URI` | Optional first-boot seed for the TickTick app; normally entered in Settings → TickTick instead |
 | `ICAL_URLS` | Optional first-boot seed `Label\|URL,Label\|URL` |
 | `LOGIN_PASSWORD` | Optional; turns on the password gate on first boot, only the hash is kept |
 | `TZ`, `PORT`, `BIND`, `DATA_DIR` | Defaults `Asia/Taipei`, `8787`, `0.0.0.0` in the container, `/data` |
 
+### Keys and where they go
+
+Only `PUBLIC_URL` belongs in `.env`. Every key and secret below is entered in the dashboard's Settings and stored server-side in `data/secrets.json` (mode 600); none of them is ever sent back to the browser.
+
+| What | Where you get it | Where it goes |
+| --- | --- | --- |
+| `PUBLIC_URL` | `tailscale serve status` (the `https://<machine>.<tailnet>.ts.net` address) | `.env` |
+| TickTick client ID and client secret | developer.ticktick.com → Manage Apps → your app | Settings → TickTick → App credentials |
+| TickTick redirect URL | Prefilled in Settings as `<dashboard URL>/api/ticktick/auth/callback`; paste the same text into the app's OAuth redirect URL on developer.ticktick.com | Settings → TickTick → App credentials, and the TickTick developer app |
+| TickTick access token | Created by Settings → TickTick → Connect TickTick (OAuth sign-in) | Saved automatically |
+| Google Calendar secret iCal address, one per calendar | Google Calendar on the web → Settings → your calendar → Integrate calendar → Secret address in iCal format | Settings → Calendar sources → Add source (Test, then Save) |
+| Dashboard password (optional) | You choose it | Settings → Security → Require a password |
+
+The `TICKTICK_*`, `ICAL_URLS` and `LOGIN_PASSWORD` variables in `.env.example` are optional first-boot seeds for the same values; placeholder values are ignored.
+
 ### First-time setup
 
-1. **TickTick**: at developer.ticktick.com → Manage Apps, create an app, set its OAuth redirect URL to `PUBLIC_URL` + `/api/ticktick/auth/callback` exactly, put the client ID and secret in `.env`, start the dashboard, then Settings → TickTick → Connect TickTick.
-2. **Google calendars**: Google Calendar on the web → Settings → your calendar → Integrate calendar → copy **Secret address in iCal format**. In the dashboard: Settings → Calendar sources → Add source, paste, Test, Save source. Treat that address like a password.
+1. **TickTick**: at developer.ticktick.com → Manage Apps, create an app. In the dashboard open Settings → TickTick, enter the client ID and secret, copy the redirect URL shown there into the TickTick app's OAuth redirect URL exactly, save, then Connect TickTick.
+2. **Google calendars**: Google Calendar on the web → Settings → your calendar → Integrate calendar → copy **Secret address in iCal format**. In the dashboard: Settings → Calendar sources → Add source, paste, Test, Save source. Treat that address like a password. A school account may have this turned off by its admin.
 3. Optional: Settings → Security → Require a password.
 
 ### Backup
