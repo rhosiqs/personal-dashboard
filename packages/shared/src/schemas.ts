@@ -1,0 +1,268 @@
+import { z } from "zod";
+
+export const SCHEMA_VERSION = 1 as const;
+
+const revFields = {
+  schemaVersion: z.literal(1),
+  rev: z.number().int().nonnegative(),
+};
+
+export const quadrantIds = [
+  "urgent_important",
+  "not_urgent_important",
+  "urgent_not_important",
+  "not_urgent_not_important",
+] as const;
+export const QuadrantId = z.enum(quadrantIds);
+export type QuadrantId = z.infer<typeof QuadrantId>;
+
+export const Priority = z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(5)]);
+export type Priority = z.infer<typeof Priority>;
+
+export const DueFilter = z.enum(["any", "overdue", "today", "within_days", "no_date"]);
+
+export const MatrixRule = z.object({
+  quadrant: QuadrantId,
+  priorities: z.array(Priority),
+  lists: z.array(z.string()).optional(),
+  tags: z.array(z.string()).optional(),
+  due: DueFilter.optional(),
+  withinDays: z.number().int().min(0).max(365).optional(),
+});
+export type MatrixRule = z.infer<typeof MatrixRule>;
+
+export const sourceColors = ["yellow", "orange", "pink", "purple", "blue", "teal", "green", "grey"] as const;
+export const SourceColor = z.enum(sourceColors);
+export type SourceColor = z.infer<typeof SourceColor>;
+
+export const CalendarSource = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1).max(80),
+  color: SourceColor,
+  enabled: z.boolean(),
+});
+export type CalendarSource = z.infer<typeof CalendarSource>;
+
+export const Settings = z.object({
+  ...revFields,
+  timezone: z.string().min(1),
+  theme: z.enum(["system", "light", "dark"]),
+  clock: z.object({ hour12: z.boolean(), showSeconds: z.boolean() }),
+  calendarSources: z.array(CalendarSource),
+  tasks: z.object({
+    matrix: z.array(MatrixRule).length(4),
+    inboxWithPriorityJoinsMatrix: z.boolean(),
+    defaultView: z.enum(["matrix", "due", "priority"]),
+  }),
+  notebook: z.object({ wrap: z.boolean(), tabSize: z.number().int().min(1).max(8) }),
+  backup: z.object({ snapshots: z.boolean() }),
+  login: z.object({ enabled: z.boolean() }),
+});
+export type Settings = z.infer<typeof Settings>;
+
+export const widgetTypes = [
+  "clock", "calendar", "month", "tasks", "quicklinks", "notes",
+  "projects", "journal", "timer", "stopwatch", "notebook",
+] as const;
+export const WidgetType = z.enum(widgetTypes);
+export type WidgetType = z.infer<typeof WidgetType>;
+
+export const LayoutItem = z.object({
+  i: z.string().min(1),
+  x: z.number(),
+  y: z.number(),
+  w: z.number().positive(),
+  h: z.number().positive(),
+  z: z.number().int(),
+});
+export type LayoutItem = z.infer<typeof LayoutItem>;
+
+export const Widget = z.object({
+  id: z.string().min(1),
+  type: WidgetType,
+  title: z.string().max(80),
+  visible: z.boolean(),
+  collapsed: z.boolean(),
+  config: z.record(z.string(), z.unknown()),
+});
+export type Widget = z.infer<typeof Widget>;
+
+export const Layout = z.object({
+  ...revFields,
+  widgets: z.array(Widget),
+  layouts: z.object({
+    desktop: z.array(LayoutItem),
+    tablet: z.array(LayoutItem),
+    phoneOrder: z.array(z.string()),
+  }),
+});
+export type Layout = z.infer<typeof Layout>;
+
+export const QuickLink = z.object({
+  id: z.string().min(1),
+  title: z.string().max(200),
+  url: z.string().max(2048),
+  badge: z.string().max(4).optional(),
+  color: SourceColor.optional(),
+  order: z.number(),
+});
+export const QuickLinks = z.object({
+  ...revFields,
+  groups: z.array(
+    z.object({ id: z.string().min(1), name: z.string().max(80), order: z.number(), links: z.array(QuickLink) }),
+  ),
+});
+export type QuickLinks = z.infer<typeof QuickLinks>;
+export type QuickLink = z.infer<typeof QuickLink>;
+
+export const NoteColor = SourceColor;
+export type NoteColor = SourceColor;
+export const Note = z.object({
+  id: z.string().min(1),
+  widgetId: z.string().min(1),
+  body: z.string().max(200_000),
+  color: NoteColor,
+  x: z.number(),
+  y: z.number(),
+  w: z.number().positive(),
+  h: z.number().positive(),
+  z: z.number().int(),
+  pinned: z.boolean(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Note = z.infer<typeof Note>;
+export const Notes = z.object({ ...revFields, notes: z.array(Note) });
+export type Notes = z.infer<typeof Notes>;
+
+export const projectStatuses = ["in_progress", "queued", "done", "archived"] as const;
+export const ProjectStatus = z.enum(projectStatuses);
+export type ProjectStatus = z.infer<typeof ProjectStatus>;
+export const Project = z.object({
+  id: z.string().min(1),
+  name: z.string().max(200),
+  description: z.string().max(20_000),
+  status: ProjectStatus,
+  repoUrl: z.string().max(2048).optional(),
+  tags: z.array(z.string().max(40)),
+  order: z.number(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Project = z.infer<typeof Project>;
+export const Projects = z.object({ ...revFields, projects: z.array(Project) });
+export type Projects = z.infer<typeof Projects>;
+
+export const NotebookFileMeta = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(200),
+  language: z.string().optional(),
+  size: z.number().int().nonnegative(),
+  rev: z.number().int().nonnegative().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type NotebookFileMeta = z.infer<typeof NotebookFileMeta>;
+export const NotebookIndex = z.object({
+  ...revFields,
+  files: z.array(NotebookFileMeta),
+  openTabs: z.array(z.string()),
+  activeTab: z.string().optional(),
+});
+export type NotebookIndex = z.infer<typeof NotebookIndex>;
+
+export const JournalEntry = z.object({
+  id: z.string().min(1),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  title: z.string().max(300).optional(),
+  body: z.string().max(500_000),
+  filed: z.boolean(),
+});
+export type JournalEntry = z.infer<typeof JournalEntry>;
+export const Journal = z.object({ ...revFields, entries: z.array(JournalEntry) });
+export type Journal = z.infer<typeof Journal>;
+
+export const TimerState = z.object({
+  label: z.string().max(80),
+  status: z.enum(["idle", "running", "paused", "finished"]),
+  durationMs: z.number().nonnegative(),
+  endsAt: z.string().optional(),
+  remainingMs: z.number().optional(),
+  finishedAt: z.string().optional(),
+  dismissed: z.boolean(),
+});
+export type TimerState = z.infer<typeof TimerState>;
+export const StopwatchState = z.object({
+  status: z.enum(["idle", "running", "paused"]),
+  startedAt: z.string().optional(),
+  accumulatedMs: z.number().nonnegative(),
+  laps: z.array(z.object({ totalMs: z.number().nonnegative() })),
+});
+export type StopwatchState = z.infer<typeof StopwatchState>;
+export const Timers = z.object({
+  ...revFields,
+  timers: z.record(z.string(), TimerState),
+  stopwatches: z.record(z.string(), StopwatchState),
+});
+export type Timers = z.infer<typeof Timers>;
+
+export const Secrets = z.object({
+  icalUrls: z.record(z.string(), z.string()),
+  ticktickApp: z.object({ clientId: z.string(), clientSecret: z.string(), redirectUri: z.string() }).optional(),
+  ticktick: z
+    .object({
+      accessToken: z.string(),
+      refreshToken: z.string().optional(),
+      expiresAt: z.string().optional(),
+      scope: z.string(),
+    })
+    .optional(),
+  loginPasswordHash: z.string().optional(),
+  sessionSecret: z.string().min(16),
+});
+export type Secrets = z.infer<typeof Secrets>;
+
+/** Documents stored as one JSON file each and edited by whole-document PUT. */
+export const docSchemas = {
+  settings: Settings,
+  layout: Layout,
+  quicklinks: QuickLinks,
+  notes: Notes,
+  projects: Projects,
+  journal: Journal,
+  timers: Timers,
+  notebook: NotebookIndex,
+} as const;
+export type DocName = keyof typeof docSchemas;
+export type DocMap = { [K in DocName]: z.infer<(typeof docSchemas)[K]> };
+export const docNames = Object.keys(docSchemas) as DocName[];
+
+/** Body of PUT /api/timers/:widgetId */
+export const TimerPut = z.union([
+  z.object({ kind: z.literal("timer"), state: TimerState }),
+  z.object({ kind: z.literal("stopwatch"), state: StopwatchState }),
+  z.object({ kind: z.literal("delete") }),
+]);
+export type TimerPut = z.infer<typeof TimerPut>;
+
+export const Backup = z.object({
+  format: z.literal("personal-dashboard-backup"),
+  formatVersion: z.number().int(),
+  appVersion: z.string(),
+  exportedAt: z.string(),
+  warning: z.string(),
+  data: z.object({
+    settings: Settings,
+    layout: Layout,
+    quicklinks: QuickLinks,
+    notes: Notes,
+    projects: Projects,
+    journal: Journal,
+    timers: Timers,
+    notebook: z.object({ index: NotebookIndex, files: z.record(z.string(), z.string()) }),
+  }),
+  secrets: Secrets,
+  checksum: z.string(),
+});
+export type Backup = z.infer<typeof Backup>;

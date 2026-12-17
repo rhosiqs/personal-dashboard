@@ -1,0 +1,47 @@
+import path from "node:path";
+
+export type Config = {
+  port: number;
+  bind: string;
+  dataDir: string;
+  timezone: string;
+  publicUrl: string;
+  ticktickEnv?: { clientId: string; clientSecret: string; redirectUri: string };
+  icalSeed: { label: string; url: string }[];
+  loginPassword?: string;
+  webDir?: string;
+  version: string;
+  /** Upstream overrides for tests. */
+  ticktickBase?: { auth: string; api: string };
+  fetchImpl?: typeof fetch;
+};
+
+export const APP_VERSION = "1.0.0";
+
+export function loadConfig(env = process.env): Config {
+  const publicUrl = (env.PUBLIC_URL ?? "http://127.0.0.1:8787").replace(/\/$/, "");
+  const cid = env.TICKTICK_CLIENT_ID?.trim();
+  const secret = env.TICKTICK_CLIENT_SECRET?.trim();
+  const icalSeed = (env.ICAL_URLS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((pair) => {
+      const i = pair.indexOf("|");
+      return i > 0 ? { label: pair.slice(0, i).trim(), url: pair.slice(i + 1).trim() } : { label: "Calendar", url: pair };
+    });
+  return {
+    port: Number(env.PORT ?? 8787),
+    bind: env.BIND ?? "127.0.0.1",
+    dataDir: path.resolve(env.DATA_DIR ?? "/data"),
+    timezone: env.TZ && env.TZ.includes("/") ? env.TZ : "Asia/Taipei",
+    publicUrl,
+    ticktickEnv: cid && secret
+      ? { clientId: cid, clientSecret: secret, redirectUri: env.TICKTICK_REDIRECT_URI?.trim() || `${publicUrl}/api/ticktick/auth/callback` }
+      : undefined,
+    icalSeed,
+    loginPassword: env.LOGIN_PASSWORD || undefined,
+    webDir: env.WEB_DIR,
+    version: APP_VERSION,
+  };
+}
