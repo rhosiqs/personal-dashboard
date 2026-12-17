@@ -1,0 +1,13 @@
+services:
+  dashboard:
+    build: .
+    container_name: personal-dashboard
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    user: "1000:1000"

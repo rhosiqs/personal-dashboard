@@ -1,0 +1,23 @@
+{
+  "name": "@pd/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "DATA_DIR=${DATA_DIR:-../../data} tsx watch src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/index.js --packages=external --alias:@pd/shared=../../packages/shared/src/index.ts --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\""
+  },
+  "dependencies": {
+    "@fastify/static": "^8.2.0",
+    "bcryptjs": "^3.0.2",
+    "fastify": "^5.6.0",
+    "ical.js": "^2.2.1",
+    "nanoid": "^5.1.5",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@pd/shared": "*",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.20.0"
+  }
+}

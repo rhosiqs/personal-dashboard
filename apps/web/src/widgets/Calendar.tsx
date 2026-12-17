@@ -1,0 +1,203 @@
+import { useEffect, useRef, useState } from "react";
+import type { CalendarEvent } from "@pd/shared";
+import { AlertCircle, CalendarDays, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { cfg, useWidget } from "../canvas/context";
+import { HeaderActions } from "../canvas/WidgetFrame";
+import { useDoc } from "../lib/store";
+import { useNow } from "../lib/useNow";
+import {
+  eventDayKeys, eventEndMs, eventStartMs, refreshCalendar, sortEvents, sourceColorVar, sourceOf, useEventsFor,
+} from "../lib/calendar";
+import { addDaysToKey, dateKeyInZone, fmtDayHeader, keyToDate, partsInZone, weekdayIndex } from "../lib/time";
+import { EmptyState, Segmented } from "../ui/ui";
+import { cx } from "../lib/util";
+import { EventDetail, eventTimeText } from "./EventDetail";
+
+type View = "agenda" | "day" | "week";
+
+export function Calendar() {
+  const { widget, setConfig, width, fullscreen } = useWidget();
+  const settings = useDoc("settings");
+  const tz = settings.timezone;
+  const view = cfg<View>(widget, "view", "agenda");
+  const now = useNow(60_000);
+  const today = dateKeyInZone(new Date(now), tz);
+  const [day, setDay] = useState(today);
+  const [selected, setSelected] = useState<CalendarEvent | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const range = view === "agenda"
+    ? { from: today, to: addDaysToKey(today, 14) }
+    : view === "day"
+      ? { from: day, to: addDaysToKey(day, 1) }
+      : (() => { const mon = addDaysToKey(day, -((weekdayIndex(day) + 6) % 7)); return { from: mon, to: addDaysToKey(mon, 7) }; })();
+  const { events, errors, loading, error, hasSources } = useEventsFor(range.from, range.to);
+
+  const refresh = async () => {
+    setBusy(true);
+    try { await refreshCalendar(); } finally { setBusy(false); }
+  };
+
+  if (!hasSources) {
+    return <EmptyState icon={<CalendarDays size={24} />} title="No calendars yet" help="Add a secret iCal address in Settings." action={<a className="btn" href="/settings?section=calendar">Open Settings</a>} />;
+  }
+
+  return (
+    <>
+      <HeaderActions>
+        <button className="icon-btn sm" aria-label="Refresh calendars" title="Refresh" onClick={refresh} disabled={busy}>
+          <RefreshCw size={16} className={busy ? "spin" : undefined} />
+        </button>
+      </HeaderActions>
+      <div className="row w-pad" style={{ paddingBottom: 8, flexWrap: "wrap" }}>
+        <Segmented label="Calendar view" value={view} onChange={(v) => setConfig({ view: v })}
+          options={[{ value: "agenda", label: "Agenda" }, { value: "day", label: "Day" }, { value: "week", label: "Week" }]} />
+        {view !== "agenda" && (
+          <span className="row" style={{ gap: 2 }}>
+            <button className="icon-btn sm" aria-label={view === "day" ? "Previous day" : "Previous week"} onClick={() => setDay(addDaysToKey(day, view === "day" ? -1 : -7))}><ChevronLeft size={16} /></button>
+            <button className="btn small" onClick={() => setDay(today)}>Today</button>
+            <button className="icon-btn sm" aria-label={view === "day" ? "Next day" : "Next week"} onClick={() => setDay(addDaysToKey(day, view === "day" ? 1 : 7))}><ChevronRight size={16} /></button>
+          </span>
+        )}
+        <span className="grow" />
+        {width >= 360 && <span className="caption mono">{tz}</span>}
+      </div>
+      {errors.map((e) => (
+        <div key={e.sourceId} className="banner error" role="alert" style={{ margin: "0 12px 8px" }}>
+          <AlertCircle size={16} />
+          <span className="grow"><strong>{e.label} feed failed: {e.message}.</strong> Other calendars are up to date.</span>
+          <button className="linkish" onClick={refresh}>Retry</button>
+        </div>
+      ))}
+      {error && <div className="banner error" role="alert" style={{ margin: "0 12px 8px" }}><AlertCircle size={16} /><span className="grow">Could not load events: {error}</span><button className="linkish" onClick={refresh}>Try again</button></div>}
+      {loading ? <Skeleton /> : view === "agenda" ? (
+        <Agenda events={events} from={range.from} days={14} today={today} onPick={setSelected} hour12={settings.clock.hour12} />
+      ) : view === "day" ? (
+        <TimeGrid days={[day]} events={events} today={today} now={now} hourPx={44} onPick={setSelected} selected={selected} />
+      ) : width >= 640 || fullscreen ? (
+        <TimeGrid days={Array.from({ length: 7 }, (_, i) => addDaysToKey(range.from, i))} events={events} today={today} now={now} hourPx={36} onPick={setSelected} selected={selected} />
+      ) : (
+        <Agenda events={events} from={range.from} days={7} today={today} onPick={setSelected} hour12={settings.clock.hour12} showEmpty />
+      )}
+      {selected && <EventDetail event={selected} onClose={() => setSelected(null)} width={fullscreen ? Math.min(window.innerWidth, 600) : width} />}
+    </>
+  );
+}
+
+function Skeleton() {
+  return (
+    <div className="w-pad" aria-busy="true" style={{ display: "grid", gap: 8 }}>
+      {[70, 90, 60].map((w, i) => <div key={i} className="skel" style={{ width: `${w}%` }} />)}
+    </div>
+  );
+}
+
+function Agenda({ events, from, days, today, onPick, hour12, showEmpty }: {
+  events: CalendarEvent[]; from: string; days: number; today: string; onPick: (e: CalendarEvent) => void; hour12: boolean; showEmpty?: boolean;
+}) {
+  const tz = useDoc("settings").timezone;
+  const groups: { key: string; list: CalendarEvent[] }[] = [];
+  for (let i = 0; i < days; i++) {
+    const key = addDaysToKey(from, i);
+    const list = sortEvents(events.filter((e) => eventDayKeys(e, tz).includes(key)), tz);
+    if (list.length || showEmpty) groups.push({ key, list });
+  }
+  if (!groups.length) return <EmptyState title="Nothing scheduled" help={`No events in the next ${days} days.`} />;
+  return (
+    <div className="scroll grow" style={{ padding: "0 12px 12px" }}>
+      {groups.map((g) => (
+        <section key={g.key} style={{ marginBottom: 10 }}>
+          <div className="row" style={{ gap: 6, margin: "4px 0" }}>
+            <span className="label">{fmtDayHeader(g.key)}</span>
+            {g.key === today && <span className="pill" style={{ background: "var(--navy)", color: "var(--text)", height: 16, fontSize: 10 }}>TODAY</span>}
+          </div>
+          {g.list.length === 0 && <div className="caption" style={{ padding: "2px 0 4px" }}>No events</div>}
+          {g.list.map((e) => (
+            <button key={`${e.uid}-${e.start}`} className="agenda-row" onClick={() => onPick(e)}>
+              <span className="mono t">{eventTimeText(e, tz, hour12)}</span>
+              <span className="grow" style={{ minWidth: 0 }}>
+                <span className="ellipsis" style={{ display: "block", font: "500 13px/18px var(--font-sans)" }}>{e.title || "(No title)"}</span>
+                <span className="row caption" style={{ gap: 6 }}>
+                  <span className="dot" style={{ background: sourceColorVar(e.sourceId) }} aria-hidden />
+                  <span className="ellipsis">{sourceOf(e.sourceId)?.label ?? "Calendar"}{e.location ? ` · ${e.location}` : ""}</span>
+                </span>
+              </span>
+            </button>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function TimeGrid({ days, events, today, now, hourPx, onPick, selected }: {
+  days: string[]; events: CalendarEvent[]; today: string; now: number; hourPx: number; onPick: (e: CalendarEvent) => void; selected: CalendarEvent | null;
+}) {
+  const tz = useDoc("settings").timezone;
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const p = partsInZone(new Date(), tz);
+    if (scroller.current) scroller.current.scrollTop = Math.max(0, (p.hour - 1) * hourPx);
+  }, [hourPx, tz, days.length]);
+  const allDay = (k: string) => events.filter((e) => e.allDay && eventDayKeys(e, tz).includes(k));
+  const anyAllDay = days.some((k) => allDay(k).length > 0);
+  const multi = days.length > 1;
+  return (
+    <div className="grow" style={{ display: "flex", flexDirection: "column", minHeight: 0, padding: "0 12px 12px" }}>
+      {multi && (
+        <div className="tg-row" style={{ paddingLeft: 40 }}>
+          {days.map((k) => <div key={k} className={cx("label tg-dayhead", k === today && "today")}>{fmtDayHeader(k).split(" ").slice(0, 2).join(" ")}</div>)}
+        </div>
+      )}
+      {anyAllDay && (
+        <div className="tg-row" style={{ paddingLeft: 40, marginBottom: 4 }}>
+          {days.map((k) => (
+            <div key={k} style={{ display: "grid", gap: 2, alignContent: "start" }}>
+              {allDay(k).map((e) => (
+                <button key={e.uid + e.start} className={cx("tg-ev", selected?.uid === e.uid && "sel")} style={{ position: "relative", borderLeftColor: sourceColorVar(e.sourceId) }} onClick={() => onPick(e)}>
+                  <span className="ellipsis">{e.title}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      <div ref={scroller} className="scroll grow" style={{ position: "relative" }}>
+        <div style={{ position: "relative", height: hourPx * 24, display: "flex" }}>
+          <div style={{ width: 40, flex: "none" }}>
+            {Array.from({ length: 24 }, (_, h) => <div key={h} className="mono caption" style={{ height: hourPx, fontSize: 10 }}>{String(h).padStart(2, "0")}:00</div>)}
+          </div>
+          {days.map((k) => {
+            const dayStart = keyToDate(k, tz).getTime();
+            const dayEnd = keyToDate(addDaysToKey(k, 1), tz).getTime();
+            const timed = sortEvents(events.filter((e) => !e.allDay && eventStartMs(e, tz) < dayEnd && eventEndMs(e, tz) > dayStart), tz);
+            const lanes: number[] = [];
+            const placed = timed.map((e) => {
+              const s = Math.max(eventStartMs(e, tz), dayStart), en = Math.min(eventEndMs(e, tz), dayEnd);
+              let lane = lanes.findIndex((end) => end <= s);
+              if (lane < 0) { lane = lanes.length; lanes.push(en); } else lanes[lane] = en;
+              return { e, s, en, lane };
+            });
+            const n = Math.max(1, lanes.length);
+            return (
+              <div key={k} className="tg-col">
+                {Array.from({ length: 24 }, (_, h) => <div key={h} style={{ height: hourPx, borderTop: "1px solid var(--line)" }} />)}
+                {placed.map(({ e, s, en, lane }) => (
+                  <button key={e.uid + e.start} className={cx("tg-ev", selected?.uid === e.uid && selected.start === e.start && "sel")}
+                    style={{
+                      top: ((s - dayStart) / 3_600_000) * hourPx, height: Math.max(16, ((en - s) / 3_600_000) * hourPx - 2),
+                      left: `calc(${(lane / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)`, borderLeftColor: sourceColorVar(e.sourceId),
+                    }}
+                    onClick={() => onPick(e)}>
+                    <span className="ellipsis" style={{ fontWeight: 500 }}>{e.title || "(No title)"}</span>
+                  </button>
+                ))}
+                {k === today && <div className="now-line" style={{ top: ((now - dayStart) / 3_600_000) * hourPx }} aria-hidden />}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
