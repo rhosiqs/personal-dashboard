@@ -130,7 +130,6 @@ input[type="checkbox"] { accent-color: var(--amber); width: 15px; height: 15px; 
 .moveable-control-box { --moveable-color: var(--guide) !important; z-index: 1100 !important; }
 .moveable-line.moveable-guideline, .moveable-gap { background: var(--guide) !important; }
 .moveable-size-value, .moveable-gap-value, .moveable-guideline-value { font-family: var(--font-mono) !important; font-size: 10px !important; background: var(--guide) !important; color: var(--guide-ink) !important; border-radius: 3px; padding: 0 3px; }
-.moveable-control-box .moveable-direction.moveable-se { width: 14px !important; height: 14px !important; margin: -10px 0 0 -10px !important; background: var(--text) !important; border: 2px solid var(--ink) !important; }
 
 /* ---- popovers and dialogs ---- */
 .popover { position: absolute; z-index: 1500; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-overlay); padding: 8px; animation: rise .12s ease-out; min-width: 200px; }
@@ -179,6 +178,18 @@ html.page-fs, html.page-fs body { scrollbar-width: none; overflow-x: hidden; }
 html.page-fs::-webkit-scrollbar, html.page-fs body::-webkit-scrollbar { display: none; width: 0; height: 0; }
 html.page-fs { background: var(--ink); }
 
-/* Resize from any edge or corner: the border is the handle. Only the bottom-right grip is drawn. */
-.moveable-control-box .moveable-direction:not(.moveable-se) { background: transparent !important; border-color: transparent !important; }
-.moveable-control-box .moveable-line.moveable-direction { background: transparent !important; }
+/* Moveable only drags (and draws snap guides); its own box outline and controls are not shown. */
+.moveable-control-box .moveable-line.moveable-direction, .moveable-control-box .moveable-control { display: none !important; }
+
+/* Resize from any edge or corner: the border is the handle. The handles sit in a box that always matches the widget. */
+.rh-box { position: absolute; pointer-events: none; }
+.rh { position: absolute; pointer-events: auto; touch-action: none; }
+.rh-n, .rh-s { left: 10px; right: 10px; height: 10px; cursor: ns-resize; }
+.rh-n { top: -5px; } .rh-s { bottom: -5px; }
+.rh-e, .rh-w { top: 10px; bottom: 10px; width: 10px; cursor: ew-resize; }
+.rh-e { right: -5px; } .rh-w { left: -5px; }
+.rh-nw, .rh-ne, .rh-sw, .rh-se { width: 16px; height: 16px; }
+.rh-nw { left: -6px; top: -6px; cursor: nwse-resize; } .rh-se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.rh-ne { right: -6px; top: -6px; cursor: nesw-resize; } .rh-sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.rh-se::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; border-radius: 3px; background: var(--text); border: 2px solid var(--ink); box-sizing: border-box; }
+.rh-box.active { outline: 1px solid var(--guide); outline-offset: 0; }

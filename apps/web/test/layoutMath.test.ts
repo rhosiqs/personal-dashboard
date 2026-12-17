@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultLayout, minSizes, type LayoutItem, type WidgetType } from "@pd/shared";
-import { fitResize, nearestFreeSpot, normalizeItems, overlaps, renderRects, scaleFor } from "../src/canvas/layoutMath";
+import { fitResize, nearestFreeSpot, normalizeItems, overlaps, renderRects, scaleFor, pushResize } from "../src/canvas/layoutMath";
 
 const typeOf = (id: string) => id as WidgetType;
 const visible = () => {
@@ -87,5 +87,43 @@ describe("layout math", () => {
     expect(overlaps(r, others[0])).toBe(false);
     const down = fitResize(prev, { ...prev, h: 400 }, [{ x: 24, y: 208, w: 172, h: 156 }], 1920, { w: 240, h: 140 });
     expect(down.h).toBe(168);
+  });
+});
+
+describe("pushResize", () => {
+  const it3 = () => [
+    { i: "a", x: 24, y: 24, w: 400, h: 200, z: 1 },
+    { i: "b", x: 440, y: 24, w: 400, h: 200, z: 1 },   // right of a, 16 px gap
+    { i: "c", x: 856, y: 24, w: 400, h: 200, z: 1 },   // right of b
+    { i: "d", x: 24, y: 240, w: 400, h: 200, z: 1 },   // below a
+  ];
+  it("pushes right, cascading, keeping the 16 px gaps", () => {
+    const items = it3();
+    const out = pushResize(items, "a", items[0], { ...items[0], w: 500 }, [1, 0], 1920);
+    expect(out.find((x) => x.i === "a")!.w).toBe(500);
+    expect(out.find((x) => x.i === "b")!.x).toBe(540);
+    expect(out.find((x) => x.i === "c")!.x).toBe(956);
+    expect(out.find((x) => x.i === "d")).toEqual(items[3]); // not in the way: stays
+  });
+  it("pushes down when growing down", () => {
+    const items = it3();
+    const out = pushResize(items, "a", items[0], { ...items[0], h: 300 }, [0, 1], 1920);
+    expect(out.find((x) => x.i === "d")!.y).toBe(340);
+    expect(out.find((x) => x.i === "b")).toEqual(items[1]);
+  });
+  it("stops at the right edge instead of pushing past it", () => {
+    const items = it3();
+    const out = pushResize(items, "a", items[0], { ...items[0], w: 2000 }, [1, 0], 1920);
+    const c = out.find((x) => x.i === "c")!;
+    expect(c.x + c.w).toBeLessThanOrEqual(1896);
+    expect(c.x + c.w).toBeGreaterThan(1880);
+    expect(out.find((x) => x.i === "a")!.w).toBeGreaterThan(400);
+  });
+  it("pushes up and left too, but not past the top or left margin", () => {
+    const items = it3();
+    const up = pushResize(items, "d", items[3], { ...items[3], y: 140, h: 300 }, [0, -1], 1920);
+    expect(up.find((x) => x.i === "d")!.y).toBe(240); // a cannot move above y 24
+    const left = pushResize(items, "b", items[1], { ...items[1], x: 340, w: 500 }, [-1, 0], 1920);
+    expect(left.find((x) => x.i === "b")!.x).toBe(440);
   });
 });

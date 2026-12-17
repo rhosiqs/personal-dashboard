@@ -158,7 +158,8 @@ export function normalizeItems(items: LayoutItem[], ref: number, typeOf: (id: st
 export function nearestFreeSpot(moving: Box, others: Box[], ref: number, minW: number): Box {
   const b = clampBox(moving, ref, minW);
   const fits = (x: number, y: number) => {
-    const c = { x, y, w: b.w, h: b.h };
+    // Keep the 16 px gap to every other widget, so a drop lines up instead of touching.
+    const c = { x: x - GAP + 0.5, y: y - GAP + 0.5, w: b.w + 2 * GAP - 1, h: b.h + 2 * GAP - 1 };
     return x >= MARGIN && x + b.w <= ref - MARGIN && y >= MARGIN && !others.some((o) => overlaps(c, o));
   };
   if (fits(b.x, b.y)) return b;
@@ -198,6 +199,95 @@ export function fitResize(prev: Box, next: Box, others: Box[], ref: number, min:
     else if (overlaps(b, o) && growH && !topFixed && o.y + o.h <= prev.y + 1) { const bt = b.y + b.h; b.y = o.y + o.h + GAP; b.h = Math.max(min.h, bt - b.y); }
   }
   return others.some((o) => overlaps(b, o)) ? prev : b;
+}
+
+export type Side = "right" | "left" | "down" | "up";
+
+/**
+ * Resize `id` to `cand` and push whatever it runs into out of the way, in the resize direction
+ * (dir = [dX, dY], as -1/0/1 per axis). Pushed widgets push the next ones the same way. Returns null when
+ * that would put anything past the canvas margins (left, right or top) or leave an overlap.
+ */
+export function pushLayout<T extends Box & { i: string }>(items: T[], id: string, cand: Box, dir: [number, number], ref: number): T[] | null {
+  const orig = new Map(items.map((it) => [it.i, it]));
+  const pos = new Map(items.map((it) => [it.i, { ...it }]));
+  const me = pos.get(id);
+  if (!me) return null;
+  Object.assign(me, cand);
+  const first: Side[] = [];
+  if (dir[0] === 1) first.push("right");
+  if (dir[0] === -1) first.push("left");
+  if (dir[1] === 1) first.push("down");
+  if (dir[1] === -1) first.push("up");
+  const sideOf = new Map<string, Side>();
+  const queue = [id];
+  for (let guard = 0; queue.length && guard < 5000; guard++) {
+    const aid = queue.shift()!;
+    const a = pos.get(aid)!, oa = orig.get(aid)!;
+    const allowed = aid === id ? first : [sideOf.get(aid)!];
+    for (const o of pos.values()) {
+      if (o.i === aid || o.i === id) continue;
+      const oo = orig.get(o.i)!;
+      const rows = a.y < o.y + o.h && o.y < a.y + a.h;
+      const cols = a.x < o.x + o.w && o.x < a.x + a.w;
+      const opts: { side: Side; to: number; shift: number }[] = [];
+      if (oo.x >= oa.x + oa.w - 0.5 && rows) { const g = Math.min(GAP, oo.x - (oa.x + oa.w)); const to = a.x + a.w + g; if (o.x < to) opts.push({ side: "right", to, shift: to - o.x }); }
+      if (oo.x + oo.w <= oa.x + 0.5 && rows) { const g = Math.min(GAP, oa.x - (oo.x + oo.w)); const to = a.x - g - o.w; if (o.x > to) opts.push({ side: "left", to, shift: o.x - to }); }
+      if (oo.y >= oa.y + oa.h - 0.5 && cols) { const g = Math.min(GAP, oo.y - (oa.y + oa.h)); const to = a.y + a.h + g; if (o.y < to) opts.push({ side: "down", to, shift: to - o.y }); }
+      if (oo.y + oo.h <= oa.y + 0.5 && cols) { const g = Math.min(GAP, oa.y - (oo.y + oo.h)); const to = a.y - g - o.h; if (o.y > to) opts.push({ side: "up", to, shift: o.y - to }); }
+      if (!opts.length) continue;
+      // Only push along the direction of the resize; a widget that is only close (not hit) diagonally stays.
+      let use = opts.filter((p) => allowed.includes(p.side));
+      if (!use.length) {
+        if (!overlaps(a, o)) continue;
+        use = opts;
+      }
+      // Diagonal hits: only push if both projections overlap, then along the shorter way.
+      const pick = use.reduce((b, c) => (c.shift < b.shift ? c : b));
+      if (pick.side === "right" || pick.side === "left") o.x = pick.to; else o.y = pick.to;
+      sideOf.set(o.i, pick.side);
+      queue.push(o.i);
+    }
+  }
+  const out = items.map((it) => pos.get(it.i)!);
+  for (const b of out) {
+    if (b.x < MARGIN - 0.5 || b.x + b.w > ref - MARGIN + 0.5 || b.y < MARGIN - 0.5) return null;
+  }
+  for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) if (overlaps(out[i], out[j])) return null;
+  return out;
+}
+
+/**
+ * Resize with pushing. If the full resize cannot be done (a pushed widget would pass the right edge, the
+ * left margin or the top), the resize stops at the largest size that still fits.
+ */
+export function pushResize<T extends Box & { i: string }>(items: T[], id: string, prev: Box, cand: Box, dir: [number, number], ref: number): T[] {
+  const full = pushLayout(items, id, cand, dir, ref);
+  if (full) return full;
+  const box = (w: number, h: number): Box => ({ w, h, x: dir[0] === -1 ? prev.x + prev.w - w : prev.x, y: dir[1] === -1 ? prev.y + prev.h - h : prev.y });
+  /** Largest value between `from` and `to` (on the grid) for which `make(v)` still fits. */
+  const search = (from: number, to: number, make: (v: number) => Box): { v: number; out: T[] | null } => {
+    let lo = 0, hi = 1, v = from, out: T[] | null = null;
+    for (let k = 0; k < 16; k++) {
+      const mid = (lo + hi) / 2;
+      const val = snap(from + (to - from) * mid);
+      const r = pushLayout(items, id, make(val), dir, ref);
+      if (r) { lo = mid; v = val; out = r; } else hi = mid;
+    }
+    return { v, out };
+  };
+  // Each axis on its own, so a blocked width does not also stop the height (and the other way round); keep the bigger result.
+  const tries: { area: number; out: T[] }[] = [];
+  for (const order of ["wh", "hw"] as const) {
+    let w = prev.w, h = prev.h, out: T[] | null = null;
+    for (const axis of order) {
+      if (axis === "w" && cand.w !== prev.w) { const r = search(prev.w, cand.w, (v) => box(v, h)); if (r.out) { w = r.v; out = r.out; } }
+      if (axis === "h" && cand.h !== prev.h) { const r = search(prev.h, cand.h, (v) => box(w, v)); if (r.out) { h = r.v; out = r.out; } }
+    }
+    if (out) tries.push({ area: w * h, out });
+  }
+  if (!tries.length) return items;
+  return tries.reduce((b2, c) => (c.area > b2.area ? c : b2)).out;
 }
 
 /** First free spot (scan top-left to bottom-right on a 16 px step) for a w×h box on the reference canvas. */
