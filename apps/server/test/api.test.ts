@@ -104,3 +104,11 @@ describe("login", () => {
     expect((await app.inject({ url: "/api/state" })).statusCode).toBe(401);
   });
 });
+
+describe("config", () => {
+  it("ignores placeholder TickTick values from .env.example", async () => {
+    const { loadConfig } = await import("../src/config.js");
+    expect(loadConfig({ TICKTICK_CLIENT_ID: "your-client-id", TICKTICK_CLIENT_SECRET: "your-client-secret" }).ticktickEnv).toBeUndefined();
+    expect(loadConfig({ TICKTICK_CLIENT_ID: "abc", TICKTICK_CLIENT_SECRET: "def" }).ticktickEnv?.clientId).toBe("abc");
+  });
+});
