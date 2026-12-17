@@ -29,6 +29,16 @@ Do not use `tailscale funnel`. To stop publishing: `tailscale serve --https=443 
 
 Update: `git pull && docker compose up -d --build`. The data in `./data` is untouched. Health: `curl http://127.0.0.1:8787/api/health`.
 
+### After a reboot
+
+The dashboard starts again by itself: the Compose service has `restart: unless-stopped`, so Docker restarts it at boot as long as Docker itself starts at boot. Check that once:
+
+```sh
+systemctl is-enabled docker   # must print "enabled"
+```
+
+If it prints `disabled`, run `sudo systemctl enable docker` (a host change, so it is left to you). `tailscale serve --bg` settings are kept by tailscaled across reboots. To test: `sudo reboot`, then `curl http://127.0.0.1:8787/api/health` and open the tailnet URL. A container stopped by hand with `docker compose stop` stays stopped after a reboot (that is what `unless-stopped` means); `docker compose up -d` brings it back.
+
 The container runs as uid 1000 with a read-only root filesystem; `./data` must be writable by uid 1000.
 
 ### Configuration
