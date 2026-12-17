@@ -24,9 +24,10 @@ let seq = 0;
 /** Number of local changes in flight; a poll result that started before one finished is ignored. */
 let mutating = 0;
 
-export async function loadTasks(force = false) {
+export async function loadTasks(force = false, quiet = false) {
   const my = ++seq;
-  set({ loading: true });
+  // A background poll shows no spinner, so it re-renders nothing until something changed.
+  if (!quiet) set({ loading: true });
   try {
     if (!state.loaded || state.status === 401) {
       // Ask first, so a dashboard without TickTick makes no failing request.
@@ -37,7 +38,15 @@ export async function loadTasks(force = false) {
     if (includeCompleted) q.set("includeCompletedToday", "1");
     if (force) q.set("refresh", "1");
     const r = await api<{ tasks: TTTask[]; projects: TTProject[]; inboxId: string | null; syncedAt: string | null }>("GET", `/api/ticktick/tasks?${q}`);
-    if (my !== seq || mutating > 0) { set({ loading: false }); return; }
+    if (my !== seq || mutating > 0) { if (!quiet) set({ loading: false }); return; }
+    const same = state.loaded && !state.error && state.inboxId === r.inboxId
+      && JSON.stringify(state.tasks) === JSON.stringify(r.tasks) && JSON.stringify(state.projects) === JSON.stringify(r.projects);
+    if (same) {
+      // Nothing changed: keep the same objects, so the Tasks widget does not re-render.
+      state = { ...state, syncedAt: r.syncedAt };
+      if (state.loading) set({ loading: false });
+      return;
+    }
     set({ ...r, loading: false, loaded: true, error: null, status: null });
   } catch (e) {
     if (my !== seq) return;
@@ -59,7 +68,7 @@ export function useTasks() {
     users++;
     if (users === 1) {
       void loadTasks();
-      pollTimer = setInterval(() => { if (!document.hidden) void loadTasks(); }, 120_000);
+      pollTimer = setInterval(() => { if (!document.hidden) void loadTasks(false, true); }, 120_000);
     }
     const onFocus = () => { if (Date.now() - (state.syncedAt ? new Date(state.syncedAt).getTime() : 0) > 60_000) void loadTasks(); };
     window.addEventListener("focus", onFocus);

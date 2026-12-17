@@ -12,3 +12,15 @@ export function useNow(ms = 1000) {
   }, [ms]);
   return now;
 }
+
+/** Today's date key in `tz`; re-renders only when the day changes (checked once a minute). */
+export function useToday(tz: string, toKey: (d: Date, tz: string) => string) {
+  const [key, setKey] = useState(() => toKey(new Date(store.now()), tz));
+  useEffect(() => {
+    const check = () => setKey(toKey(new Date(store.now()), tz));
+    check();
+    const t = setInterval(check, 60_000);
+    return () => clearInterval(t);
+  }, [tz, toKey]);
+  return key;
+}

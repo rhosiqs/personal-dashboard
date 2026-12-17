@@ -165,11 +165,15 @@ function Matrix({ tasks, onOpen }: { tasks: TTTask[]; onOpen: (t: TTTask) => voi
 
   if (width < 420 && !fullscreen) {
     const all: Placement[] = [...quadrantIds, "unsorted"];
-    const short: Record<Placement, string> = { urgent_important: "U·I", not_urgent_important: "N·I", urgent_not_important: "U·N", not_urgent_not_important: "N·N", unsorted: "Inbox" };
+    // P1 to P4 in each quadrant's own colour (2026-12-17); Inbox stays neutral.
+    const short: Record<Placement, string> = { urgent_important: "P1", not_urgent_important: "P2", urgent_not_important: "P3", not_urgent_not_important: "P4", unsorted: "Inbox" };
     return (
       <div className="scroll grow w-pad">
         <div className="seg" role="tablist" aria-label="Quadrant" style={{ marginBottom: 8, display: "flex" }}>
-          {all.map((q) => <button key={q} role="tab" aria-selected={tab === q} aria-pressed={tab === q} title={q === "unsorted" ? "Unsorted" : quadrantNames[q]} onClick={() => setTab(q)} style={{ flex: 1 }}>{short[q]} {placed[q].length}</button>)}
+          {all.map((q) => (
+            <button key={q} role="tab" aria-selected={tab === q} aria-pressed={tab === q} title={q === "unsorted" ? "Unsorted" : quadrantNames[q]} onClick={() => setTab(q)}
+              className={q === "unsorted" ? undefined : `qtab qtab-${quadrantRole[q]}`} style={{ flex: 1 }}>{short[q]} {placed[q].length}</button>
+          ))}
         </div>
         {tab === "unsorted" ? unsorted : panel(tab)}
       </div>

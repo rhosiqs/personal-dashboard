@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CalendarEvent } from "@pd/shared";
 import { AlertCircle, CalendarDays, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { cfg, useWidget } from "../canvas/context";
 import { HeaderActions } from "../canvas/WidgetFrame";
 import { useDoc } from "../lib/store";
-import { useNow } from "../lib/useNow";
+import { useNow, useToday } from "../lib/useNow";
 import {
   eventDayKeys, eventEndMs, eventStartMs, refreshCalendar, sortEvents, sourceColorVar, sourceOf, useEventsFor,
 } from "../lib/calendar";
@@ -20,8 +20,8 @@ export function Calendar() {
   const settings = useDoc("settings");
   const tz = settings.timezone;
   const view = cfg<View>(widget, "view", "agenda");
-  const now = useNow(60_000);
-  const today = dateKeyInZone(new Date(now), tz);
+  // The widget re-renders only when the day changes; the now line / marker tick on their own once a minute.
+  const today = useToday(tz, dateKeyInZone);
   const [day, setDay] = useState(today);
   const [selected, setSelected] = useState<CalendarEvent | null>(null);
   const [busy, setBusy] = useState(false);
@@ -73,9 +73,9 @@ export function Calendar() {
       {loading ? <Skeleton /> : view === "agenda" ? (
         <Agenda events={events} from={range.from} days={14} today={today} onPick={setSelected} hour12={settings.clock.hour12} />
       ) : view === "day" ? (
-        <TimeGrid days={[day]} events={events} today={today} now={now} hourPx={44} onPick={setSelected} selected={selected} />
+        <TimeGrid days={[day]} events={events} today={today} hourPx={44} onPick={setSelected} selected={selected} />
       ) : width >= 640 || fullscreen ? (
-        <TimeGrid days={Array.from({ length: 7 }, (_, i) => addDaysToKey(range.from, i))} events={events} today={today} now={now} hourPx={36} onPick={setSelected} selected={selected} />
+        <TimeGrid days={Array.from({ length: 7 }, (_, i) => addDaysToKey(range.from, i))} events={events} today={today} hourPx={36} onPick={setSelected} selected={selected} />
       ) : (
         <Agenda events={events} from={range.from} days={7} today={today} onPick={setSelected} hour12={settings.clock.hour12} showEmpty />
       )}
@@ -112,8 +112,35 @@ function Agenda({ events, from, days, today, onPick, hour12, showEmpty }: {
             {g.key === today && <span className="pill" style={{ background: "var(--navy)", color: "var(--text)", height: 16, fontSize: 10 }}>TODAY</span>}
           </div>
           {g.list.length === 0 && <div className="caption" style={{ padding: "2px 0 4px" }}>No events</div>}
-          {g.list.map((e) => (
-            <button key={`${e.uid}-${e.start}`} className="agenda-row" onClick={() => onPick(e)}>
+          {g.key === today ? <TodayRows list={g.list} tz={tz} render={(e) => (
+            <AgendaRow key={`${e.uid}-${e.start}`} e={e} tz={tz} hour12={hour12} onPick={onPick} />
+          )} /> : g.list.map((e) => <AgendaRow key={`${e.uid}-${e.start}`} e={e} tz={tz} hour12={hour12} onPick={onPick} />)}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Google-Calendar-style current time: a line with a dot, across today's column. Ticks once a minute by itself. */
+function NowLine({ dayStart, hourPx }: { dayStart: number; hourPx: number }) {
+  const now = useNow(60_000);
+  const top = ((now - dayStart) / 3_600_000) * hourPx;
+  if (top < 0 || top > hourPx * 24) return null;
+  return <div className="now-line" data-testid="now-line" style={{ top }} aria-hidden />;
+}
+
+/** Today's agenda rows with a "now" marker between past and upcoming events (all-day events stay on top). */
+function TodayRows({ list, tz, render }: { list: CalendarEvent[]; tz: string; render: (e: CalendarEvent) => ReactNode }) {
+  const now = useNow(60_000);
+  let at = list.findIndex((e) => !e.allDay && eventStartMs(e, tz) > now);
+  if (at < 0) at = list.length;
+  const marker = <div key="now" className="now-marker" data-testid="now-marker" aria-label="Now" role="separator" />;
+  return <>{list.slice(0, at).map(render)}{marker}{list.slice(at).map(render)}</>;
+}
+
+function AgendaRow({ e, tz, hour12, onPick }: { e: CalendarEvent; tz: string; hour12: boolean; onPick: (e: CalendarEvent) => void }) {
+  return (
+            <button className="agenda-row" onClick={() => onPick(e)}>
               <span className="mono t">{eventTimeText(e, tz, hour12)}</span>
               <span className="grow" style={{ minWidth: 0 }}>
                 <span className="ellipsis" style={{ display: "block", font: "500 13px/18px var(--font-sans)" }}>{e.title || "(No title)"}</span>
@@ -123,15 +150,11 @@ function Agenda({ events, from, days, today, onPick, hour12, showEmpty }: {
                 </span>
               </span>
             </button>
-          ))}
-        </section>
-      ))}
-    </div>
   );
 }
 
-function TimeGrid({ days, events, today, now, hourPx, onPick, selected }: {
-  days: string[]; events: CalendarEvent[]; today: string; now: number; hourPx: number; onPick: (e: CalendarEvent) => void; selected: CalendarEvent | null;
+function TimeGrid({ days, events, today, hourPx, onPick, selected }: {
+  days: string[]; events: CalendarEvent[]; today: string; hourPx: number; onPick: (e: CalendarEvent) => void; selected: CalendarEvent | null;
 }) {
   const tz = useDoc("settings").timezone;
   const scroller = useRef<HTMLDivElement>(null);
@@ -192,7 +215,7 @@ function TimeGrid({ days, events, today, now, hourPx, onPick, selected }: {
                     <span className="ellipsis" style={{ fontWeight: 500 }}>{e.title || "(No title)"}</span>
                   </button>
                 ))}
-                {k === today && <div className="now-line" style={{ top: ((now - dayStart) / 3_600_000) * hourPx }} aria-hidden />}
+                {k === today && <NowLine dayStart={dayStart} hourPx={hourPx} />}
               </div>
             );
           })}

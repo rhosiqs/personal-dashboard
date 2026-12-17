@@ -11,6 +11,8 @@ export type WidgetCtx = {
   editing: boolean;
   actionsEl: HTMLElement | null;
   setConfig: (patch: Record<string, unknown>) => void;
+  /** Text-size multiplier applied to the body (as CSS zoom); width/height above are already divided by it. */
+  fontScale?: number;
 };
 export const WidgetContext = createContext<WidgetCtx | null>(null);
 export function useWidget() {

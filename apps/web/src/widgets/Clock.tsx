@@ -6,7 +6,7 @@ import { clampN, fitDigits } from "../lib/util";
 import { fmtLongDate, fmtTime, partsInZone, relMinutes } from "../lib/time";
 
 export function Clock() {
-  const { width, height, fullscreen } = useWidget();
+  const { width, height, fullscreen, fontScale = 1 } = useWidget();
   const settings = useDoc("settings");
   const tz = settings.timezone;
   const now = useNow(1000);
@@ -20,10 +20,13 @@ export function Clock() {
   const padX = compact ? 28 : 32;
   const chars = 5 + (settings.clock.showSeconds ? 1.5 : 0) + (suffix ? 1 : 0);
   const eventH = hasSources ? (compact ? 30 : 46) : 0;
-  const bodyH = (fullscreen ? height * 0.7 : height - 46 - (compact ? 10 : 14)) - 12 - eventH;
-  const big = fitDigits(width - padX, bodyH / 1.39 * 1.1, chars, { min: 28, max: 420 });
-  const dateSize = clampN(Math.round(big * 0.22), 13, 40);
-  const eventSize = clampN(Math.round(big * 0.2), 13, 28);
+  // The digits always fill the box; a larger text size makes the date and event lines larger and the digits give way.
+  const grow = (n: number) => n * fontScale;
+  const bodyH = (fullscreen ? height * 0.7 : height - 46 - (compact ? 10 : 14)) - 12 - eventH * fontScale;
+  const big0 = fitDigits(width - padX, bodyH / 1.39 * 1.1, chars, { min: 28, max: 420 });
+  const big = fontScale === 1 ? big0 : fitDigits(width - padX, (bodyH - big0 * 0.22 * 1.4 * (fontScale - 1)) / 1.39 * 1.1, chars, { min: 20, max: 420 });
+  const dateSize = clampN(Math.round(grow(big0 * 0.22)), 13, 40 * fontScale);
+  const eventSize = clampN(Math.round(grow(big0 * 0.2)), 13, 28 * fontScale);
   const pad = (n: number) => String(n).padStart(2, "0");
 
   const timed = events.filter((e) => !e.allDay);

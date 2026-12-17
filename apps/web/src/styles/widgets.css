@@ -24,7 +24,10 @@
 .tg-col { position: relative; flex: 1 1 0; min-width: 0; border-left: 1px solid var(--line); }
 .tg-ev { position: absolute; display: flex; align-items: flex-start; background: var(--raised); border: 0; border-left: 3px solid var(--role-grey); border-radius: 4px; padding: 1px 4px; font-size: 11px; line-height: 14px; color: var(--text); text-align: left; cursor: pointer; overflow: hidden; min-width: 0; }
 .tg-ev.sel { outline: 2px solid var(--amber); outline-offset: 0; }
-.now-line { position: absolute; left: 0; right: 0; height: 2px; background: var(--amber); pointer-events: none; }
+.now-line { position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--role-red); pointer-events: none; z-index: 2; }
+.now-line::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--role-red); }
+.now-marker { position: relative; height: 2px; margin: 3px 0 3px 6px; background: var(--role-red); }
+.now-marker::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--role-red); }
 .event-pop { position: absolute; }
 
 /* Month */
@@ -174,3 +177,11 @@
 .nb-new { flex: none; margin: 0 4px; }
 .j-scratch { display: grid; gap: 6px; margin-bottom: 8px; }
 .j-scratch textarea { min-height: 72px; }
+
+/* Tasks quadrant tabs P1 to P4: each in its quadrant's colour. */
+.seg .qtab { font-weight: 600; }
+.seg .qtab-red { color: var(--role-red); } .seg .qtab-blue { color: var(--role-blue); } .seg .qtab-amber { color: var(--role-amber); } .seg .qtab-grey { color: var(--role-grey); }
+.seg .qtab-red[aria-pressed="true"] { color: var(--role-red); background: var(--role-red-fill); box-shadow: inset 0 -2px 0 var(--role-red); }
+.seg .qtab-blue[aria-pressed="true"] { color: var(--role-blue); background: var(--role-blue-fill); box-shadow: inset 0 -2px 0 var(--role-blue); }
+.seg .qtab-amber[aria-pressed="true"] { color: var(--role-amber); background: var(--role-amber-fill); box-shadow: inset 0 -2px 0 var(--role-amber); }
+.seg .qtab-grey[aria-pressed="true"] { color: var(--role-grey); background: var(--role-grey-fill); box-shadow: inset 0 -2px 0 var(--role-grey); }

@@ -7,6 +7,9 @@ const useWidgetActionsEl = () => useWidget().actionsEl;
 import { Popover } from "../ui/ui";
 import { widgetIcon, WidgetSettingsExtra } from "../widgets/registry";
 import { cx } from "../lib/util";
+import { useDoc } from "../lib/store";
+import { effectiveFontScale, pct, widgetFontScale } from "../lib/fontScale";
+import { clampFontScale } from "@pd/shared";
 
 export type FrameActions = {
   hide: () => void;
@@ -41,12 +44,16 @@ export function WidgetFrame({ widget, style, ctx, actions, className, children, 
   const compact = ctx.width < 240 && !ctx.fullscreen;
   const editing = ctx.editing && !ctx.fullscreen;
   const title = widget.title;
+  const settings = useDoc("settings");
+  // Text size: the body is zoomed by f; widgets see a box 1/f the size so size-fitted content (digits) still fits.
+  const f = effectiveFontScale(widget, settings);
+  const innerCtx = f === 1 ? ctx : { ...ctx, fontScale: f, width: ctx.width / f, height: 46 + (ctx.height - 46) / f };
 
   const fit = () => {
     if (!bodyEl) return;
     const scrollers = Array.from(bodyEl.querySelectorAll<HTMLElement>(".scroll"));
-    const extra = scrollers.reduce((n, el) => n + Math.max(0, el.scrollHeight - el.clientHeight), 0);
-    actions.fitHeight(bodyEl.clientHeight + extra + 46);
+    const extra = scrollers.reduce((n, el) => n + Math.max(0, el.scrollHeight - el.clientHeight), 0) * f;
+    actions.fitHeight(bodyEl.getBoundingClientRect().height + extra + 46);
     setMenu(false);
   };
 
@@ -96,8 +103,8 @@ export function WidgetFrame({ widget, style, ctx, actions, className, children, 
         )}
       </div>
       {(!widget.collapsed || ctx.fullscreen) && (
-        <div className="w-body" ref={setBodyEl}>
-          <WidgetContext.Provider value={{ ...ctx, actionsEl }}>{children}</WidgetContext.Provider>
+        <div className="w-body" ref={setBodyEl} style={f === 1 ? undefined : { zoom: f }} data-font-scale={f}>
+          <WidgetContext.Provider value={{ ...innerCtx, actionsEl }}>{children}</WidgetContext.Provider>
         </div>
       )}
     </div>
@@ -114,6 +121,7 @@ function WidgetMenu({ widget, actions, fit, close, ctx }: { widget: Widget; acti
         <input className="input" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} onBlur={() => title.trim() && actions.rename(title.trim())}
           onKeyDown={(e) => { if (e.key === "Enter") { actions.rename(title.trim() || widget.title); close(); } }} />
       </label>
+      <TextSize widget={widget} setConfig={ctx.setConfig} />
       <WidgetContext.Provider value={ctx}><WidgetSettingsExtra type={widget.type} /></WidgetContext.Provider>
       <div className="menu">
         <hr />
@@ -122,6 +130,22 @@ function WidgetMenu({ widget, actions, fit, close, ctx }: { widget: Widget; acti
         {free && <button onClick={() => { actions.sendToBack(); close(); }}>Send to back</button>}
         <button onClick={() => { actions.hide(); close(); }}>Hide widget</button>
         {actions.remove && <button className="c-red" onClick={() => { actions.remove!(); close(); }}>Remove widget</button>}
+      </div>
+    </div>
+  );
+}
+
+/** Per-widget text size, relative to the global size in Settings. */
+function TextSize({ widget, setConfig }: { widget: Widget; setConfig: (p: Record<string, unknown>) => void }) {
+  const v = widgetFontScale(widget);
+  const set = (n: number) => setConfig({ fontScale: clampFontScale(n) });
+  return (
+    <div className="field"><span>Text size <span className="caption">(on top of the global size)</span></span>
+      <div className="row" style={{ gap: 6 }}>
+        <button type="button" className="btn small" aria-label="Smaller text" disabled={v <= 0.75} onClick={() => set(v - 0.1)}>A−</button>
+        <span className="mono" style={{ minWidth: 44, textAlign: "center" }} aria-live="polite" data-testid="widget-font-scale">{pct(v)}</span>
+        <button type="button" className="btn small" aria-label="Larger text" disabled={v >= 2} onClick={() => set(v + 0.1)}>A+</button>
+        {v !== 1 && <button type="button" className="btn small" onClick={() => set(1)}>Reset</button>}
       </div>
     </div>
   );

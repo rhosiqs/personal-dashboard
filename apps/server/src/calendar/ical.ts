@@ -3,7 +3,28 @@ import { addDaysToKey, dateKeyInZone, isoInZone, wallTimeToDate, type CalendarEv
 
 type ICALTime = InstanceType<typeof ICAL.Time>;
 
-export type ParsedFeed = { masters: InstanceType<typeof ICAL.Event>[]; singles: InstanceType<typeof ICAL.Event>[] };
+export type ParsedFeed = { masters: InstanceType<typeof ICAL.Event>[]; singles: InstanceType<typeof ICAL.Event>[]; color?: string };
+
+/**
+ * A feed's own calendar colour, made safe for CSS: RFC 7986 COLOR (a CSS colour name) or
+ * X-APPLE-CALENDAR-COLOR / X-OUTLOOK-COLOR / X-FUNAMBOL-COLOR (#RGB, #RRGGBB or #RRGGBBAA).
+ * Google's secret iCal address declares none, so this is undefined for it.
+ */
+export function feedColor(text: string): string | undefined {
+  const head = text.slice(0, Math.max(0, text.indexOf("BEGIN:VEVENT")) || text.length);
+  for (const prop of ["COLOR", "X-APPLE-CALENDAR-COLOR", "X-OUTLOOK-COLOR", "X-FUNAMBOL-COLOR"]) {
+    const m = head.match(new RegExp(`^${prop}(?:;[^:\\r\\n]*)?:([^\\r\\n]+)`, "mi"));
+    const v = m?.[1].trim();
+    if (!v) continue;
+    const hex = v.match(/^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/i) ?? v.match(/^#([0-9a-f]{3})$/i);
+    if (hex) {
+      const h = hex[1].length === 3 ? hex[1].replace(/./g, (c) => c + c) : hex[1];
+      return `#${h.toLowerCase()}`;
+    }
+    if (/^[a-z]{3,24}$/i.test(v)) return v.toLowerCase();
+  }
+  return undefined;
+}
 
 function isValidZone(tz: string) {
   try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch { return false; }
@@ -37,7 +58,7 @@ export function parseFeed(text: string): ParsedFeed {
       singles.push(...exceptions); // overrides without a series: show as plain events
     }
   }
-  return { masters, singles };
+  return { masters, singles, color: feedColor(text) };
 }
 
 /** Convert an ICAL.Time to a JS Date, handling UTC, registered zones, unknown IANA TZIDs and floating times. */

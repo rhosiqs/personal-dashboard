@@ -3,10 +3,11 @@ import {
   AlertCircle, ArrowLeft, Check, Download, Lock, Plus, Upload,
 } from "lucide-react";
 import {
-  defaultMatrix, quadrantNames, priorityNames, sourceColors, type CalendarSourceStatus, type ImportPreview, type MatrixRule,
-  type Priority, type Settings as SettingsDoc, type SourceColor, type TickTickStatus, type TTProject,
+  clampFontScale, defaultMatrix, quadrantNames, priorityNames, sourceColors, type CalendarSourceStatus, type ImportPreview, type MatrixRule,
+  type CalendarColor, type Priority, type Settings as SettingsDoc, type TickTickStatus, type TTProject,
 } from "@pd/shared";
 import { api, ApiError } from "../lib/api";
+import { feedColorMissing, noteFeedColors, sourceColorVar } from "../lib/calendar";
 import { store, useDoc } from "../lib/store";
 import { Confirm, Popover, Segmented, Switch } from "../ui/ui";
 import { cx } from "../lib/util";
@@ -85,6 +86,12 @@ function General() {
         <Segmented label="Theme" value={s.theme} onChange={(v) => setS((d) => { d.theme = v; })}
           options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
       </Row>
+      <Row label="Text size" help="Size of the text inside every widget. Each widget can adjust further in its own settings.">
+        <select className="select" style={{ width: 120 }} aria-label="Text size" value={String(s.display?.fontScale ?? 1)}
+          onChange={(e) => setS((d) => { d.display = { fontScale: clampFontScale(Number(e.target.value)) }; })}>
+          {[0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.75, 2].map((n) => <option key={n} value={String(n)}>{Math.round(n * 100)}%</option>)}
+        </select>
+      </Row>
       <Row label="Clock format">
         <Segmented label="Clock format" value={s.clock.hour12 ? "12" : "24"} onChange={(v) => setS((d) => { d.clock.hour12 = v === "12"; })}
           options={[{ value: "24", label: "24-hour" }, { value: "12", label: "12-hour" }]} />
@@ -101,9 +108,12 @@ function General() {
 
 // ---- Calendar sources ---------------------------------------------------------
 
-function Swatches({ value, onChange }: { value: SourceColor; onChange: (c: SourceColor) => void }) {
+function Swatches({ value, onChange, feed }: { value: CalendarColor; onChange: (c: CalendarColor) => void; feed?: string }) {
   return (
     <div className="row" style={{ flexWrap: "wrap", gap: 6 }} role="group" aria-label="Colour">
+      <button type="button" className={cx("btn small", value === "feed" && "primary")} aria-pressed={value === "feed"} title="Use the colour the calendar itself declares" onClick={() => onChange("feed")}>
+        {feed && <span className="dot" style={{ background: feed, width: 8, height: 8 }} aria-hidden />}From calendar
+      </button>
       {sourceColors.map((c) => (
         <button key={c} type="button" className={cx("swatch-btn", value === c && "sel")} aria-pressed={value === c} aria-label={c} title={c} style={{ background: `var(--source-${c})` }} onClick={() => onChange(c)}>
           {value === c && <Check size={12} color="var(--ink)" />}
@@ -126,7 +136,8 @@ function CalendarSources() {
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
-  const reload = () => api<CalendarSourceStatus[]>("GET", "/api/calendar/sources").then(setStatus).catch(() => undefined);
+  const reload = () => api<CalendarSourceStatus[]>("GET", "/api/calendar/sources")
+    .then((r) => { noteFeedColors(Object.fromEntries(r.map((x) => [x.id, x.feedColor]))); setStatus(r); }).catch(() => undefined);
   useEffect(() => { void reload(); }, [settings.calendarSources.length]);
 
   const test = async (id: string, url?: string) => {
@@ -142,17 +153,19 @@ function CalendarSources() {
       {settings.calendarSources.length === 0 && !adding && <div className="caption" style={{ padding: "8px 0" }}>No sources yet.</div>}
       {settings.calendarSources.map((s) => {
         const st = status.find((x) => x.id === s.id);
+        const followsFeed = s.color === "feed";
         return editing === s.id ? (
-          <SourceForm key={s.id} initial={{ label: s.label, color: s.color }} masked={st?.urlMasked} onCancel={() => setEditing(null)}
+          <SourceForm key={s.id} initial={{ label: s.label, color: s.color }} masked={st?.urlMasked} feed={st?.feedColor} onCancel={() => setEditing(null)}
             onTest={(url) => test(s.id, url)}
             onSave={async (v) => { apply(await api("PUT", `/api/calendar/sources/${encodeURIComponent(s.id)}`, { label: v.label, color: v.color, ...(v.url ? { url: v.url } : {}) })); setEditing(null); }} />
         ) : (
           <div key={s.id} className="s-row">
             <div className="row" style={{ alignItems: "flex-start", minWidth: 0 }}>
-              <span className="swatch20" style={{ background: `var(--source-${s.color})` }} aria-hidden />
+              <span className="swatch20" style={{ background: sourceColorVar(s.id) }} aria-hidden />
               <div style={{ minWidth: 0 }}>
                 <div>{s.label}</div>
                 <div className="mono caption ellipsis">{st?.urlMasked || "No address saved"}</div>
+                {followsFeed && <div className="caption">{feedColorMissing(s.id) ? "Colour: from calendar (none declared, automatic colour used)" : "Colour: from calendar"}</div>}
                 <div className="caption">{testText(tests[s.id])}</div>
               </div>
             </div>
@@ -166,7 +179,7 @@ function CalendarSources() {
         );
       })}
       {adding ? (
-        <SourceForm initial={{ label: "", color: "blue" }} isNew onCancel={() => setAdding(false)} onTest={(url) => test("new", url)}
+        <SourceForm initial={{ label: "", color: "feed" }} isNew onCancel={() => setAdding(false)} onTest={(url) => test("new", url)}
           onSave={async (v) => { apply(await api("POST", "/api/calendar/sources", v)); setAdding(false); }} />
       ) : (
         <div style={{ paddingTop: 10 }}><button className="btn small" onClick={() => setAdding(true)}><Plus size={14} />Add source</button></div>
@@ -177,9 +190,9 @@ function CalendarSources() {
   );
 }
 
-function SourceForm({ initial, masked, isNew, onSave, onCancel, onTest }: {
-  initial: { label: string; color: SourceColor }; masked?: string; isNew?: boolean;
-  onSave: (v: { label: string; color: SourceColor; url?: string }) => Promise<void>; onCancel: () => void; onTest: (url?: string) => Promise<TestResult>;
+function SourceForm({ initial, masked, feed, isNew, onSave, onCancel, onTest }: {
+  initial: { label: string; color: CalendarColor }; masked?: string; feed?: string; isNew?: boolean;
+  onSave: (v: { label: string; color: CalendarColor; url?: string }) => Promise<void>; onCancel: () => void; onTest: (url?: string) => Promise<TestResult>;
 }) {
   const [label, setLabel] = useState(initial.label);
   const [color, setColor] = useState(initial.color);
@@ -194,7 +207,7 @@ function SourceForm({ initial, masked, isNew, onSave, onCancel, onTest }: {
       <label className="field"><span>Secret address in iCal format{masked ? " (leave empty to keep the saved one)" : ""}</span>
         <input className="input mono" value={url} placeholder={masked || "https://calendar.google.com/calendar/ical/…/basic.ics"} onChange={(e) => setUrl(e.target.value)} autoComplete="off" spellCheck={false} />
       </label>
-      <div className="field"><span>Colour</span><Swatches value={color} onChange={setColor} /></div>
+      <div className="field"><span>Colour</span><Swatches value={color} onChange={setColor} feed={feed} /></div>
       <div className="banner warn"><AlertCircle size={16} /><span>Anyone with this address can read the calendar. Treat it like a password. If it leaks, reset it in Google Calendar and paste the new one.</span></div>
       <div className="row">
         <span className="caption grow">{testText(res)}{err && <span className="c-red">{err}</span>}</span>
