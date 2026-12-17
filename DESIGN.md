@@ -195,25 +195,27 @@ Content max width 1440 px, centred. Header: 1 px bottom line, 12/24 padding, wra
 
 ### Default layouts (x, y, w, h in grid units)
 
+Sticky notes sit in the first screen at every breakpoint (no scrolling on a 1440×900 laptop, an 834×1194 tablet or a 390×844 phone). Calendar is 6 rows on desktop, not a full-height column; it scrolls inside.
+
 | Widget | lg | md | sm |
 | --- | --- | --- | --- |
-| Clock | 0, 0, 4, 3 | 0, 0, 3, 3 | 0, 0, 1, 3 |
-| Quick links | 4, 0, 4, 3 | 3, 0, 3, 3 | 0, 3, 1, 3 |
-| Calendar | 8, 0, 4, 9 | 0, 3, 6, 6 | 0, 6, 1, 7 |
-| Tasks | 0, 3, 8, 6 | 0, 9, 6, 7 | 0, 13, 1, 12 |
-| Notebook | 0, 9, 8, 5 | 0, 20, 6, 5 | 0, 30, 1, 6 |
-| Sticky notes | 8, 9, 4, 5 | 0, 16, 6, 4 | 0, 25, 1, 5 |
-| Project status | 0, 14, 12, 4 | 0, 25, 6, 5 | 0, 36, 1, 10 |
+| Clock | 0, 0, 3, 3 | 0, 0, 3, 3 | 0, 0, 1, 3 |
+| Sticky notes | 3, 0, 5, 6 | 3, 0, 3, 6 | 0, 3, 1, 5 |
+| Calendar | 8, 0, 4, 6 | 0, 6, 6, 5 | 0, 8, 1, 5 |
+| Quick links | 0, 3, 3, 3 | 0, 3, 3, 3 | 0, 13, 1, 3 |
+| Tasks | 0, 6, 8, 6 | 0, 11, 6, 7 | 0, 16, 1, 12 |
+| Notebook | 8, 6, 4, 6 | 0, 18, 6, 5 | 0, 28, 1, 6 |
+| Project status | 0, 12, 12, 4 | 0, 23, 6, 5 | 0, 34, 1, 10 |
 
 ### Minimum sizes and how content adapts
 
 | Widget | minW × minH | Below a threshold |
 | --- | --- | --- |
 | Clock | 2 × 3 | At w < 4: time 36/40, date short ("Thu 17 Dec"), Now line keeps title and bar, drops "Next" |
-| Calendar | 3 × 3 | Week view shows the 7-day strip below w 8 and the time grid at w ≥ 8. Day view needs h ≥ 6 for the hour grid, else falls back to Agenda |
+| Calendar | 3 × 3 (default 4 × 6) | Week view shows the 7-day strip below w 8 and the time grid at w ≥ 8. Day view shows the hour grid and scrolls to now |
 | Tasks | 3 × 3 | Matrix 2×2 plus Unsorted column needs w ≥ 6 and h ≥ 5. Below that: quadrant tabs (U&I, NU&I, U&NI, More) above one list. On `sm` the quadrants stack, Unsorted last |
 | Quick links | 2 × 3 | Below w 3: badge grid, title in `title` attribute and accessible name |
-| Sticky notes | 3 × 4 | Board keeps note positions; notes past the edge are clamped into view on render, not moved in data |
+| Sticky notes | 3 × 4 | Board keeps note positions; notes past the edge are clamped into view on render, not moved in data. Keep it in the first screen when rearranging defaults |
 | Project status | 3 × 3 | Board needs w ≥ 8; below it, the compact list. On `md` the board scrolls sideways |
 | Notebook | 4 × 4 | File list (176 px) hides below w 6; files open from a menu on the first tab |
 
@@ -282,7 +284,13 @@ Groups with a `label` name; links are 32 px chips: 24 px badge (`radius-sm`, lin
 
 ### Sticky notes
 
-Board fill `ink`. Notes absolutely positioned, `radius-sm`, overlay shadow, `note-*` fill, `text` on top, 12/17 body, 13–14 600 heading. Pin icon top-right when pinned (pinned notes always above unpinned). Resize grip bottom-right at 50 % opacity. Editing: 2 px `amber` outline, mono Markdown source, footer "Markdown · saves 0.8 s after typing" with colour, pin and delete buttons. Colour picker: 4×2 grid of 32 px swatches, selected has `amber` border and a check, the name below.
+Board fill `ink`. Notes absolutely positioned, `radius-sm`, overlay shadow, `note-*` fill, `text` on top, 12/17 body. Pin icon top-right when pinned (pinned notes always above unpinned). Resize grip bottom-right at 50 % opacity.
+
+**Markdown.** The body is GitHub-flavoured Markdown, stored as the raw source in `notes.json` (`body`). Rendered with the shared Markdown styles (section "Markdown") scaled to the note: headings 13–14 600, bullet and numbered lists, task lists, **bold**, *italic*, `inline code` (mono on a 22 % grey wash so it reads on every note colour), code blocks, links (underlined, open in a new tab), tables. Raw HTML is stripped.
+
+- Rendered mode: a click on the note brings it to the front and opens the editor. A click on a task-list checkbox toggles `[ ]` / `[x]` in the source directly, without opening the editor, and autosaves.
+- Edit mode: 2 px `amber` outline, the note grows to at least 200 px tall while editing, mono 12/18 Markdown source, footer "Markdown" with pin, delete and Done. Click outside or Done to render. Autosave 800 ms after typing stops.
+- Colour picker: 4×2 grid of 32 px swatches, selected has `amber` border and a check, the name below.
 
 ### Project status
 
