@@ -18,7 +18,7 @@ import { sql } from "@codemirror/lang-sql";
 import { r } from "@codemirror/legacy-modes/mode/r";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
 import type { NotebookFileMeta, NotebookIndex } from "@pd/shared";
-import { FilePlus, FileCode2, Pencil, Search, Trash2, WrapText, X } from "lucide-react";
+import { FilePlus, FileCode2, Pencil, Plus, Search, Trash2, WrapText, X } from "lucide-react";
 import { cfg, useWidget } from "../canvas/context";
 import { HeaderActions } from "../canvas/WidgetFrame";
 import { api, ApiError } from "../lib/api";
@@ -82,6 +82,15 @@ function schedule(id: string) {
   timers.set(id, setTimeout(() => { timers.delete(id); void saveFile(id); }, 1000));
 }
 if (typeof window !== "undefined") window.addEventListener("beforeunload", () => { for (const id of timers.keys()) void saveFile(id); });
+
+/** Name shown for a file: a draft has no chosen name yet ("Untitled 2"). */
+export const shownName = (f: NotebookFileMeta) => (f.draft ? f.name.replace(/\.md$/, "") : f.name);
+/** A suggested file name for a draft, from its first line. */
+function suggestName(content: string) {
+  const first = content.split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find(Boolean) ?? "";
+  const s = first.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+  return `${s || "untitled"}.md`;
+}
 
 // ---- languages and theme ----------------------------------------------------
 
@@ -150,7 +159,8 @@ export function Notebook() {
   useBufs();
   const preview = cfg<"source" | "split" | "preview">(widget, "preview", "source");
   const showFiles = (width >= 560 || fullscreen) && cfg<boolean>(widget, "showFiles", true);
-  const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "rename" | "delete"; file: NotebookFileMeta } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "rename" | "delete"; file: NotebookFileMeta } | { kind: "saveDraft"; file: NotebookFileMeta; closing: boolean } | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [filesMenu, setFilesMenu] = useState(false);
   const viewRef = useRef<EditorView | null>(null);
   const [pos, setPos] = useState({ line: 1, col: 1 });
@@ -168,7 +178,15 @@ export function Notebook() {
     void store.track(api<{ index: NotebookIndex }>("PUT", "/api/notebook/tabs", { openTabs, activeTab })).then((r) => store.set("notebook", r.index)).catch(() => undefined);
   };
   const openFile = (id: string) => { saveTabs(open.includes(id) ? open : [...open, id], id); setFilesMenu(false); };
-  const closeTab = (id: string) => {
+  const closeTab = (id: string, force = false) => {
+    const f = files.find((x) => x.id === id);
+    // A draft asks on close: name it and keep it, or discard it. An empty draft just goes.
+    if (f?.draft && !force) {
+      const b = bufs.get(id);
+      if (!b?.loaded || b.content.trim()) { setDialog({ kind: "saveDraft", file: f, closing: true }); return; }
+      void remove(f);
+      return;
+    }
     void saveFile(id);
     const i = open.indexOf(id);
     const next = open.filter((x) => x !== id);
@@ -182,14 +200,28 @@ export function Notebook() {
       store.set("notebook", r.index);
     } catch (e) { store.showToast({ kind: "error", text: `Could not create the file: ${(e as Error).message}` }); }
   };
-  const rename = async (f: NotebookFileMeta, name: string) => {
+  const rename = async (f: NotebookFileMeta, name: string, keep = false) => {
     await saveFile(f.id);
     const b = bufs.get(f.id);
     try {
-      const r = await store.track(api<{ index: NotebookIndex; file: NotebookFileMeta }>("PUT", `/api/notebook/files/${encodeURIComponent(f.id)}`, { name }, { ifMatch: b?.rev ?? f.rev ?? 0 }));
+      const body = keep ? { name, draft: false } : { name };
+      const r = await store.track(api<{ index: NotebookIndex; file: NotebookFileMeta }>("PUT", `/api/notebook/files/${encodeURIComponent(f.id)}`, body, { ifMatch: b?.rev ?? f.rev ?? 0 }));
       if (b) { b.rev = r.file.rev ?? b.rev; b.state = undefined; }
       store.set("notebook", r.index); bump();
-    } catch (e) { store.showToast({ kind: "error", text: `Could not rename: ${(e as Error).message}` }); }
+      return true;
+    } catch (e) { store.showToast({ kind: "error", text: `Could not ${keep ? "save" : "rename"}: ${(e as Error).message}` }); return false; }
+  };
+  /** Notepad-style: a new untitled note opens at once; it is saved on the server as you type. */
+  const newDraft = async () => {
+    const names = new Set(files.map((f) => f.name));
+    let n = 1;
+    while (names.has(`Untitled ${n}.md`)) n++;
+    try {
+      const r = await store.track(api<{ index: NotebookIndex; file: NotebookFileMeta }>("POST", "/api/notebook/files", { name: `Untitled ${n}.md`, content: "", draft: true }));
+      bufs.set(r.file.id, { content: "", saved: "", rev: r.file.rev ?? 1, loaded: true, saving: false });
+      setFocusId(r.file.id);
+      store.set("notebook", r.index);
+    } catch (e) { store.showToast({ kind: "error", text: `Could not start a note: ${(e as Error).message}` }); }
   };
   const remove = async (f: NotebookFileMeta) => {
     const t = timers.get(f.id); if (t) { clearTimeout(t); timers.delete(f.id); }
@@ -223,8 +255,8 @@ export function Notebook() {
             <div className="scroll grow">
               {files.length === 0 && <div className="caption" style={{ padding: "4px 10px" }}>No files yet.</div>}
               {[...files].sort((a, b) => a.name.localeCompare(b.name)).map((f) => (
-                <div key={f.id} className={cx("nb-file", f.id === active && "sel")}>
-                  <button className="mono ellipsis grow" onClick={() => openFile(f.id)} title={f.name}>{f.name}</button>
+                <div key={f.id} className={cx("nb-file", f.id === active && "sel", f.draft && "draft")}>
+                  <button className="mono ellipsis grow" onClick={() => openFile(f.id)} title={f.draft ? `${shownName(f)} (not saved under a name yet)` : f.name}>{shownName(f)}</button>
                   <button className="icon-btn sm" aria-label={`Rename ${f.name}`} onClick={() => setDialog({ kind: "rename", file: f })}><Pencil size={12} /></button>
                   <button className="icon-btn sm" aria-label={`Delete ${f.name}`} onClick={() => setDialog({ kind: "delete", file: f })}><Trash2 size={12} /></button>
                 </div>
@@ -238,11 +270,12 @@ export function Notebook() {
               <span style={{ position: "relative", flex: "none" }}>
                 <button className="icon-btn sm" aria-label="Files" aria-expanded={filesMenu} onClick={() => setFilesMenu((m) => !m)}><FileCode2 size={14} /></button>
                 {filesMenu && (
-                  <Popover onClose={() => setFilesMenu(false)} style={{ top: 30, left: 0, width: 220, maxHeight: 280, overflow: "auto" }} label="Files">
+                  <Popover float onClose={() => setFilesMenu(false)} style={{ top: 30, left: 0, width: 220, maxHeight: 280, overflow: "auto" }} label="Files">
                     <div className="menu">
-                      <button onClick={() => { setFilesMenu(false); setDialog({ kind: "new" }); }}><FilePlus size={14} />New file</button>
+                      <button onClick={() => { setFilesMenu(false); void newDraft(); }}><Plus size={14} />New note</button>
+                      <button onClick={() => { setFilesMenu(false); setDialog({ kind: "new" }); }}><FilePlus size={14} />New file…</button>
                       <hr />
-                      {files.map((f) => <button key={f.id} className="mono" onClick={() => openFile(f.id)}>{f.name}</button>)}
+                      {files.map((f) => <button key={f.id} className="mono" onClick={() => openFile(f.id)}>{shownName(f)}</button>)}
                     </div>
                   </Popover>
                 )}
@@ -254,13 +287,14 @@ export function Notebook() {
                 const b = bufs.get(id);
                 const d = !!b && b.loaded && b.content !== b.saved;
                 return (
-                  <div key={id} className={cx("nb-tab", id === active && "active")} role="tab" aria-selected={id === active}>
-                    <button className="mono ellipsis" onClick={() => saveTabs(open, id)} onDoubleClick={() => setDialog({ kind: "rename", file: f })}>{f.name}</button>
+                  <div key={id} className={cx("nb-tab", id === active && "active", f.draft && "draft")} role="tab" aria-selected={id === active}>
+                    <button className="mono ellipsis" onClick={() => saveTabs(open, id)} onDoubleClick={() => setDialog(f.draft ? { kind: "saveDraft", file: f, closing: false } : { kind: "rename", file: f })}>{shownName(f)}</button>
                     {d && <span className="unsaved" aria-label="Unsaved changes" />}
-                    <button className="icon-btn sm" aria-label={`Close ${f.name}`} onClick={() => closeTab(id)}><X size={12} /></button>
+                    <button className="icon-btn sm" aria-label={`Close ${shownName(f)}`} onClick={() => closeTab(id)}><X size={12} /></button>
                   </div>
                 );
               })}
+              <button className="icon-btn sm nb-new" aria-label="New note" title="New note (no file name needed)" onClick={() => void newDraft()}><Plus size={14} /></button>
             </div>
             {isMd && (
               <span style={{ flex: "none", paddingRight: 6 }}>
@@ -270,8 +304,8 @@ export function Notebook() {
             )}
           </div>
           {!meta ? (
-            <EmptyState icon={<FileCode2 size={24} />} title={files.length ? "No file open" : "No files yet"} help={files.length ? "Open a file from the list." : "Create a text or code file. It is saved on the server."}
-              action={<button className="btn" onClick={() => setDialog({ kind: "new" })}><FilePlus size={14} />New file</button>} />
+            <EmptyState icon={<FileCode2 size={24} />} title={files.length ? "No file open" : "No files yet"} help="Start a note and type right away; it is saved on the server as you go. You name it when you close it."
+              action={<span className="row" style={{ justifyContent: "center" }}><button className="btn primary" onClick={() => void newDraft()}><Plus size={14} />New note</button><button className="btn" onClick={() => setDialog({ kind: "new" })}><FilePlus size={14} />New file…</button></span>} />
           ) : !buf?.loaded ? (
             <div className="w-pad" aria-busy="true" style={{ paddingTop: 12 }}><div className="skel" style={{ width: "60%" }} /></div>
           ) : buf.error ? (
@@ -280,7 +314,8 @@ export function Notebook() {
             <div className="nb-editor-wrap" style={{ gridTemplateColumns: mode === "split" ? "1fr 1fr" : "1fr" }}>
               {mode !== "preview" && (
                 <Editor key={active} id={active!} name={meta.name} wrap={settings.notebook.wrap} tabSize={settings.notebook.tabSize}
-                  viewRef={viewRef} onPos={setPos} />
+                  viewRef={viewRef} onPos={setPos} autoFocus={focusId === active}
+                  onSave={meta.draft ? () => setDialog({ kind: "saveDraft", file: meta, closing: false }) : undefined} />
               )}
               {mode !== "source" && <div className="scroll nb-preview"><Markdown text={buf.content} /></div>}
             </div>
@@ -289,15 +324,45 @@ export function Notebook() {
             <span>{lang?.label ?? "—"}</span>·<span>Spaces: {settings.notebook.tabSize}</span>·<span>Wrap: {settings.notebook.wrap ? "on" : "off"}</span>
             {meta && <>·<span>Ln {pos.line}, Col {pos.col}</span></>}
             <span className="grow" />
-            {meta && <span>{buf?.saving ? "Saving…" : dirty ? "Unsaved" : "Saved"}</span>}
+            {meta && <span>{buf?.saving ? "Saving…" : dirty ? "Unsaved" : meta.draft ? "Draft saved" : "Saved"}</span>}
           </div>
         </div>
       </div>
       {dialog?.kind === "new" && <NameDialog title="New file" initial="untitled.md" onClose={() => setDialog(null)} onSave={(n) => { void create(n); setDialog(null); }} existing={files.map((f) => f.name)} />}
       {dialog?.kind === "rename" && <NameDialog title="Rename file" initial={dialog.file.name} onClose={() => setDialog(null)} onSave={(n) => { void rename(dialog.file, n); setDialog(null); }} existing={files.filter((f) => f.id !== dialog.file.id).map((f) => f.name)} />}
+      {dialog?.kind === "saveDraft" && (
+        <SaveDraftDialog file={dialog.file} closing={dialog.closing} suggested={suggestName(bufs.get(dialog.file.id)?.content ?? "")}
+          existing={files.filter((f) => f.id !== dialog.file.id).map((f) => f.name)}
+          onCancel={() => setDialog(null)}
+          onDiscard={() => { const f = dialog.file; setDialog(null); void remove(f); }}
+          onSave={(n) => { const { file, closing } = dialog; setDialog(null); void rename(file, n, true).then((ok) => { if (ok && closing) closeTab(file.id, true); }); }} />
+      )}
       {dialog?.kind === "delete" && <Confirm title="Delete this file?" text={`“${dialog.file.name}” is deleted from the server. This cannot be undone.`} confirmLabel="Delete"
         onCancel={() => setDialog(null)} onConfirm={() => { void remove(dialog.file); setDialog(null); }} />}
     </>
+  );
+}
+
+function SaveDraftDialog({ file, closing, suggested, existing, onSave, onDiscard, onCancel }: {
+  file: NotebookFileMeta; closing: boolean; suggested: string; existing: string[]; onSave: (n: string) => void; onDiscard: () => void; onCancel: () => void;
+}) {
+  const [name, setName] = useState(suggested);
+  const n = name.trim();
+  const err = !n ? "Enter a name" : /[/\\]/.test(n) ? "No slashes in file names" : existing.includes(n) ? "A file with this name exists" : null;
+  return (
+    <Dialog title={closing ? `Save “${shownName(file)}” before closing?` : `Save “${shownName(file)}” as a file`} onClose={onCancel}
+      footer={<>
+        <button className="btn" onClick={onCancel}>Cancel</button>
+        {closing && <button className="btn c-red" onClick={onDiscard}>Discard</button>}
+        <button className="btn primary" disabled={!!err} onClick={() => onSave(n)}>Save</button>
+      </>}>
+      <label className="field"><span>File name (the extension sets the highlighting)</span>
+        <input className="input mono" value={name} data-autofocus maxLength={200} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !err) onSave(n); }}
+          onFocus={(e) => { const dot = e.target.value.lastIndexOf("."); e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length); }} />
+      </label>
+      {err && n && <div className="caption c-red">{err}</div>}
+      {closing && <div className="caption">Discard deletes this note from the server.</div>}
+    </Dialog>
   );
 }
 
@@ -316,9 +381,12 @@ function NameDialog({ title, initial, onSave, onClose, existing }: { title: stri
   );
 }
 
-function Editor({ id, name, wrap, tabSize, viewRef, onPos }: {
+function Editor({ id, name, wrap, tabSize, viewRef, onPos, onSave, autoFocus }: {
   id: string; name: string; wrap: boolean; tabSize: number; viewRef: React.MutableRefObject<EditorView | null>; onPos: (p: { line: number; col: number }) => void;
+  onSave?: () => void; autoFocus?: boolean;
 }) {
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
   const host = useRef<HTMLDivElement>(null);
   const comps = useRef({ lang: new Compartment(), wrap: new Compartment(), tab: new Compartment() });
   const onPosRef = useRef(onPos);
@@ -330,7 +398,7 @@ function Editor({ id, name, wrap, tabSize, viewRef, onPos }: {
       lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), drawSelection(), highlightActiveLine(),
       bracketMatching(), highlightSelectionMatches(), search({ top: true }),
       keymap.of([
-        { key: "Mod-s", preventDefault: true, run: () => { void saveFile(id); return true; } },
+        { key: "Mod-s", preventDefault: true, run: () => { void saveFile(id); onSaveRef.current?.(); return true; } },
         ...searchKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab,
       ]),
       syntaxHighlighting(highlight), theme,
@@ -357,13 +425,16 @@ function Editor({ id, name, wrap, tabSize, viewRef, onPos }: {
     const state = b.state && b.state.doc.toString() === b.content ? b.state : makeState(b.content);
     const view = new EditorView({ state, parent: host.current! });
     viewRef.current = view;
+    if (autoFocus) view.focus();
     return () => {
       const bb = bufs.get(id);
       if (bb) bb.state = view.state;
       view.destroy();
       if (viewRef.current === view) viewRef.current = null;
     };
-  }, [id, makeState, viewRef]);
+  }, [id, makeState, viewRef]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (autoFocus) viewRef.current?.focus(); }, [autoFocus, viewRef]);
 
   // Content replaced from outside (409 reload).
   const b = bufs.get(id);

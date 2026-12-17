@@ -159,6 +159,8 @@ export const NotebookFileMeta = z.object({
   language: z.string().optional(),
   size: z.number().int().nonnegative(),
   rev: z.number().int().nonnegative().optional(),
+  /** Scratch note (Notepad-style): no chosen name yet; on close the user names it or discards it. */
+  draft: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -178,6 +180,8 @@ export const JournalEntry = z.object({
   title: z.string().max(300).optional(),
   body: z.string().max(500_000),
   filed: z.boolean(),
+  /** Scratch entry being written; not listed or exported until the user saves it. */
+  draft: z.boolean().optional(),
 });
 export type JournalEntry = z.infer<typeof JournalEntry>;
 export const Journal = z.object({ ...revFields, entries: z.array(JournalEntry) });

@@ -86,8 +86,9 @@ export function registerDocRoutes(app: FastifyInstance, store: Store, cfg: Confi
   // ---- notebook -------------------------------------------------------------
   app.get("/api/notebook", async () => store.get("notebook"));
 
-  app.post<{ Body: { name?: string; content?: string } }>("/api/notebook/files", async (req, reply) => {
+  app.post<{ Body: { name?: string; content?: string; draft?: boolean } }>("/api/notebook/files", async (req, reply) => {
     const name = (req.body?.name ?? "").trim();
+    const draft = req.body?.draft === true;
     const content = req.body?.content ?? "";
     if (!name || name.length > 200 || /[/\\]/.test(name)) return reply.code(400).send({ error: "Invalid file name" });
     if (Buffer.byteLength(content) > MAX_FILE) return reply.code(413).send({ error: "File is larger than 2 MB" });
@@ -95,7 +96,7 @@ export function registerDocRoutes(app: FastifyInstance, store: Store, cfg: Confi
     const now = new Date().toISOString();
     await store.writeNotebookFile(id, content);
     const index = await store.update("notebook", (d) => {
-      d.files.push({ id, name, language: languageFor(name), size: Buffer.byteLength(content), rev: 1, createdAt: now, updatedAt: now });
+      d.files.push({ id, name, language: languageFor(name), size: Buffer.byteLength(content), rev: 1, createdAt: now, updatedAt: now, ...(draft ? { draft: true } : {}) });
       d.openTabs = [...d.openTabs.filter((t) => t !== id), id];
       d.activeTab = id;
     });
@@ -110,7 +111,7 @@ export function registerDocRoutes(app: FastifyInstance, store: Store, cfg: Confi
     return { file: meta, content };
   });
 
-  app.put<{ Params: { id: string }; Body: { name?: string; content?: string } }>(
+  app.put<{ Params: { id: string }; Body: { name?: string; content?: string; draft?: boolean } }>(
     "/api/notebook/files/:id",
     async (req, reply) => {
       const id = req.params.id;
@@ -118,7 +119,7 @@ export function registerDocRoutes(app: FastifyInstance, store: Store, cfg: Confi
       if (!meta) return reply.code(404).send({ error: "Not found" });
       const base = parseIfMatch(req);
       if (base === null) return reply.code(428).send({ error: "If-Match required" });
-      const { name, content } = req.body ?? {};
+      const { name, content, draft } = req.body ?? {};
       if (name !== undefined && (!name.trim() || name.length > 200 || /[/\\]/.test(name))) {
         return reply.code(400).send({ error: "Invalid file name" });
       }
@@ -139,6 +140,7 @@ export function registerDocRoutes(app: FastifyInstance, store: Store, cfg: Confi
           const f = d.files.find((x) => x.id === id)!;
           if (name !== undefined) { f.name = name.trim(); f.language = languageFor(f.name); }
           if (content !== undefined) f.size = Buffer.byteLength(content);
+          if (draft === false) delete f.draft;
           f.rev = (f.rev ?? 0) + 1;
           f.updatedAt = new Date().toISOString();
         });

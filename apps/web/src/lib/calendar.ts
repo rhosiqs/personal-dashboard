@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { CalendarEvent, CalendarEventsResponse } from "@pd/shared";
 import { api } from "./api";
-import { store } from "./store";
+import { store, useDoc } from "./store";
 import { addDaysToKey, dateKeyInZone, keyToDate, weekdayIndex } from "./time";
 
 type Entry = { data?: CalendarEventsResponse; loading: boolean; error?: string; at: number; promise?: Promise<void> };
@@ -36,14 +36,15 @@ export async function refreshCalendar() {
 /** Events in [fromKey, toKey) (date keys in the configured zone). */
 export function useEvents(fromKey: string, toKey: string, enabled = true) {
   useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => ver);
-  const tz = store.get("settings").timezone;
+  const settings = useDoc("settings");
+  const tz = settings.timezone;
   const from = keyToDate(fromKey, tz).toISOString();
   const to = keyToDate(toKey, tz).toISOString();
-  const hasSources = store.get("settings").calendarSources.some((s) => s.enabled);
+  const hasSources = settings.calendarSources.some((s) => s.enabled);
   useEffect(() => {
     if (!enabled || !hasSources) return;
     void load(from, to);
-    const t = setInterval(() => void load(from, to), TTL);
+    const t = setInterval(() => { if (!document.hidden) void load(from, to); }, TTL);
     return () => clearInterval(t);
   }, [from, to, enabled, hasSources]);
   const e = cache.get(`${from}|${to}`);

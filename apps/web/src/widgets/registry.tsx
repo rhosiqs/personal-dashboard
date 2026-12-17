@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import type { WidgetType } from "@pd/shared";
 import {
   CalendarDays, CalendarRange, Clock as ClockIcon, FileCode2, FolderKanban, Hourglass, Link2, ListChecks, NotebookPen, StickyNote, Timer as TimerIcon,
@@ -15,7 +16,9 @@ import { Notes } from "./Notes";
 import { Projects } from "./Projects";
 import { Journal } from "./Journal";
 import { Stopwatch, Timer, TimerSettings } from "./Timer";
-import { Notebook, NotebookSettings } from "./Notebook";
+// The Notebook (CodeMirror) is the heaviest module: load it only when a Notebook widget is on the page.
+const Notebook = lazy(() => import("./Notebook").then((m) => ({ default: m.Notebook })));
+const NotebookSettings = lazy(() => import("./Notebook").then((m) => ({ default: m.NotebookSettings })));
 
 export const widgetIcon: Record<WidgetType, LucideIcon> = {
   clock: ClockIcon, calendar: CalendarDays, month: CalendarRange, tasks: ListChecks, quicklinks: Link2, notes: StickyNote,
@@ -34,7 +37,7 @@ export function WidgetBody({ type }: { type: WidgetType }) {
     case "journal": return <Journal />;
     case "timer": return <Timer />;
     case "stopwatch": return <Stopwatch />;
-    case "notebook": return <Notebook />;
+    case "notebook": return <Suspense fallback={<div className="w-empty caption">Loading…</div>}><Notebook /></Suspense>;
   }
 }
 
@@ -61,7 +64,7 @@ export function WidgetSettingsExtra({ type }: { type: WidgetType }) {
         </div>
       );
     case "timer": return <TimerSettings />;
-    case "notebook": return <NotebookSettings />;
+    case "notebook": return <Suspense fallback={null}><NotebookSettings /></Suspense>;
     default: return null;
   }
 }

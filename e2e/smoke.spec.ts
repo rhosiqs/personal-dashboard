@@ -29,9 +29,8 @@ test("dashboard loads, modules work, and the browser stores nothing", async ({ p
 
   // Journal
   const journal = page.getByRole("region", { name: "Journal" });
-  await journal.getByRole("button", { name: /New/ }).click();
-  await journal.getByLabel("Entry text (Markdown)").fill("Smoke test entry");
-  await journal.getByRole("button", { name: "Save" }).click();
+  await journal.getByLabel("New entry (Markdown)").fill("Smoke test entry");
+  await journal.getByRole("button", { name: "Save entry" }).click();
   await expect(journal.getByText("Smoke test entry")).toBeVisible();
 
   // Project

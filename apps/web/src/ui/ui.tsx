@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
 export function Segmented<T extends string>({ value, options, onChange, label }: {
@@ -17,11 +17,17 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
   return <button type="button" role="switch" className="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)} />;
 }
 
-/** Closes on outside pointerdown and Esc. Positioned by the caller via style. */
-export function Popover({ onClose, children, style, className, label }: {
-  onClose: () => void; children: ReactNode; style?: CSSProperties; className?: string; label?: string;
+/**
+ * Closes on outside pointerdown and Esc. Positioned by the caller via style, or with `float`: drawn on top of the
+ * page (outside the widget, so a small widget never clips it) next to the element it was opened from, at its own
+ * size, kept inside the window.
+ */
+export function Popover({ onClose, children, style, className, label, float }: {
+  onClose: () => void; children: ReactNode; style?: CSSProperties; className?: string; label?: string; float?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const marker = useRef<HTMLSpanElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   useEffect(() => {
     const down = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
@@ -29,6 +35,44 @@ export function Popover({ onClose, children, style, className, label }: {
     document.addEventListener("keydown", key, true);
     return () => { clearTimeout(t); document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key, true); };
   }, [onClose]);
+  useLayoutEffect(() => {
+    if (!float) return;
+    const place = () => {
+      const anchor = marker.current?.parentElement;
+      const el = ref.current;
+      if (!anchor || !el) return;
+      const a = anchor.getBoundingClientRect();
+      const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+      const w = el.offsetWidth, h = el.scrollHeight;
+      const preferRight = style?.right !== undefined;
+      let left = preferRight ? a.right - w : a.left;
+      left = Math.max(8, Math.min(left, vw - w - 8));
+      const below = vh - a.bottom - 12, above = a.top - 12;
+      const goUp = h > below && above > below;
+      const maxHeight = Math.max(120, goUp ? above : below);
+      const top = goUp ? Math.max(8, a.top - 4 - Math.min(h, maxHeight)) : a.bottom + 4;
+      setPos({ left, top, maxHeight });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [float, style?.right]);
+  if (float) {
+    const { width, minWidth } = style ?? {};
+    return (
+      <>
+        <span ref={marker} hidden />
+        {createPortal(
+          <div ref={ref} className={`popover floating ${className ?? ""}`} role="dialog" aria-label={label} onPointerDown={(e) => e.stopPropagation()}
+            style={{ position: "fixed", width, minWidth, left: pos?.left ?? -9999, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, overflow: "auto", visibility: pos ? "visible" : "hidden" }}>
+            {children}
+          </div>,
+          document.body,
+        )}
+      </>
+    );
+  }
   return <div ref={ref} className={`popover ${className ?? ""}`} style={style} role="dialog" aria-label={label} onPointerDown={(e) => e.stopPropagation()}>{children}</div>;
 }
 

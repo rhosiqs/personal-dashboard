@@ -164,3 +164,13 @@
 }
 .compact-ctrls { gap: 2px !important; flex-wrap: nowrap !important; }
 .compact-ctrls .btn.small { padding: 0 8px; }
+
+/* Seconds (Clock, Timer, Stopwatch) in the accent colour, the same everywhere. */
+.secs { color: var(--amber); }
+.timer-body.ringing .secs { color: inherit; }
+
+/* Notepad-style drafts: an untitled note until it is named. */
+.nb-tab.draft > button:first-child, .nb-file.draft > button:first-child { font-style: italic; }
+.nb-new { flex: none; margin: 0 4px; }
+.j-scratch { display: grid; gap: 6px; margin-bottom: 8px; }
+.j-scratch textarea { min-height: 72px; }

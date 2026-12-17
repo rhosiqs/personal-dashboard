@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultLayout, minSizes, type LayoutItem, type WidgetType } from "@pd/shared";
-import { fitResize, nearestFreeSpot, normalizeItems, overlaps, renderRects, scaleFor, pushResize } from "../src/canvas/layoutMath";
+import { fitResize, nearestFreeSpot, normalizeItems, overlaps, renderRects, scaleFor, pushResize, fitInPlace } from "../src/canvas/layoutMath";
 
 const typeOf = (id: string) => id as WidgetType;
 const visible = () => {
@@ -125,5 +125,21 @@ describe("pushResize", () => {
     expect(up.find((x) => x.i === "d")!.y).toBe(240); // a cannot move above y 24
     const left = pushResize(items, "b", items[1], { ...items[1], x: 340, w: 500 }, [-1, 0], 1920);
     expect(left.find((x) => x.i === "b")!.x).toBe(440);
+  });
+});
+
+describe("fitInPlace", () => {
+  it("fits a dropped widget into the free space next to a slightly wider neighbour", () => {
+    const others = [
+      { x: 24, y: 24, w: 420, h: 168 },   // Clock, a little wider than the column
+      { x: 936, y: 24, w: 960, h: 576 },  // Notebook
+      { x: 400, y: 704, w: 520, h: 200 }, // below
+    ];
+    const r = fitInPlace({ x: 440, y: 24, w: 520, h: 440 }, others, 1920, { w: 280, h: 200 })!;
+    expect(r).toEqual({ x: 460, y: 24, w: 460, h: 440 });
+  });
+  it("gives up when the space is smaller than the minimum", () => {
+    const others = [{ x: 24, y: 24, w: 700, h: 300 }, { x: 900, y: 24, w: 900, h: 300 }];
+    expect(fitInPlace({ x: 700, y: 24, w: 400, h: 200 }, others, 1920, { w: 280, h: 100 })).toBeNull();
   });
 });

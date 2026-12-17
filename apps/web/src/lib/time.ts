@@ -9,8 +9,11 @@ export function fmtDayHeader(key: string) {
   const dt = new Date(Date.UTC(y, m - 1, d, 12));
   return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(dt).toUpperCase().replace(",", "");
 }
+/** "Thu. Dec 17, 2026". */
 export function fmtLongDate(d: Date, tz: string) {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(d);
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", day: "numeric", month: "short", year: "numeric" }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("weekday")}. ${get("month")} ${get("day")}, ${get("year")}`;
 }
 export function keyToDate(key: string, tz: string) {
   const [y, m, d] = key.split("-").map(Number);

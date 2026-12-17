@@ -183,13 +183,16 @@ class AppStore {
 
 export const store = new AppStore();
 
+/**
+ * Subscribe to one value of the store. A component re-renders only when that value changes (by identity),
+ * not on every change anywhere in the store: a timer poll no longer re-renders the Notebook or the Notes.
+ * The selector must return a stored value or a primitive, never a new object.
+ */
 export function useStore<T>(sel: (s: AppStore) => T): T {
-  useSyncExternalStore(store.subscribe, store.snapshot);
-  return sel(store);
+  return useSyncExternalStore(store.subscribe, () => sel(store));
 }
 export function useDoc<K extends keyof DocMap>(name: K): DocMap[K] {
-  useSyncExternalStore(store.subscribe, store.snapshot);
-  return store.docs[name];
+  return useSyncExternalStore(store.subscribe, () => store.docs[name]);
 }
 
 if (typeof window !== "undefined") {
