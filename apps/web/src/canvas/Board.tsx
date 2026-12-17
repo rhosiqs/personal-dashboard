@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import type { MoveableManagerInterface } from "react-moveable";
 import Moveable from "react-moveable";
 import { minSizes, type Layout, type LayoutItem, type Widget } from "@pd/shared";
 import { store, useDoc } from "../lib/store";
 import { WidgetFrame, type FrameActions } from "./WidgetFrame";
-import { clampBox, fitResize, GRID, layoutKey, nearestFreeSpot, normalizeItems, overlaps, refWidth, renderRects, scaleFor, GAP, type Box, type Mode, type Rect } from "./layoutMath";
+import { clampBox, GRID, pushResize, layoutKey, MARGIN, nearestFreeSpot, normalizeItems, overlaps, refWidth, renderRects, scaleFor, GAP, type Box, type Mode, type Rect } from "./layoutMath";
 import { WidgetBody } from "../widgets/registry";
 import { cx } from "../lib/util";
 
@@ -58,14 +59,6 @@ export function Board({ mode, editing, viewport }: { mode: Mode; editing: boolea
   return <FreeBoard mode={mode} layout={layout} widgets={visible} editing={editing} viewport={viewport} fullscreenId={fullscreenId} actionsFor={actionsFor} />;
 }
 
-function pointerXY(ev: unknown): { x: number; y: number } | null {
-  const e = ev as { clientX?: number; clientY?: number; touches?: { clientX: number; clientY: number }[] } | null;
-  if (!e) return null;
-  if (typeof e.clientX === "number") return { x: e.clientX, y: e.clientY! };
-  const t = e.touches?.[0];
-  return t ? { x: t.clientX, y: t.clientY } : null;
-}
-
 export function makeActions(w: Widget, mode: Mode, toggleFullscreen: () => void): FrameActions {
   const key = layoutKey(mode);
   const upd = (fn: (l: Layout) => void) => store.update("layout", (l) => { fn(l); });
@@ -118,23 +111,28 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
   const visibleIds = new Set(widgets.map((w) => w.id));
   const items = layout.layouts[key].filter((it) => visibleIds.has(it.i));
   const boardW = Math.round(ref * s);
-  const computed = useMemo(() => renderRects(items, s, typeOf, boardW, ref), [items, s, typeOf, boardW, ref]);
+  /** While resizing: the whole layout as it would be saved (the resized widget plus everything it pushed). */
+  const [pushed, setPushed] = useState<LayoutItem[] | null>(null);
+  const shown = pushed ?? items;
+  const computed = useMemo(() => renderRects(shown, s, typeOf, boardW, ref), [shown, s, typeOf, boardW, ref]);
   const rects = computed ?? [];
   /** Effective horizontal scale (lower than s when minimum widths had to be made room for). */
   const sx = computed?.scale ?? s;
 
   // Repair the stored layout once: inside the canvas, on the grid, no overlaps.
   useEffect(() => {
+    if (pushed) return;
     const fixed = normalizeItems(items, ref, typeOf);
     if (fixed === items) return;
     store.update("layout", (l) => {
       l.layouts[key] = l.layouts[key].map((it) => fixed.find((f) => f.i === it.i) ?? it);
     });
-  }, [items, ref, typeOf, key]);
+  }, [items, ref, typeOf, key, pushed]);
   const [draft, setDraftState] = useState<Draft | null>(null);
   const draftRef = useRef<Draft | null>(null);
-  const resizeStart = useRef<Box | null>(null);
-  const resizePointer = useRef<{ x: number; y: number } | null>(null);
+  const resizing = useRef<{ id: string; dir: [number, number]; px: number; py: number; st: LayoutItem; sx: number; pointerId: number } | null>(null);
+  const pushedRef = useRef<LayoutItem[] | null>(null);
+  const moveables = useRef(new Map<string, MoveableManagerInterface>());
   const setDraft = (u: Draft | null | ((d: Draft | null) => Draft | null)) => {
     const next = typeof u === "function" ? u(draftRef.current) : u;
     draftRef.current = next;
@@ -156,6 +154,7 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
   const boardH = rects.reduce((m, r) => Math.max(m, r.y + (layout.widgets.find((w) => w.id === r.i)?.collapsed ? 46 : r.h)), 0) + 24 + (editing ? 240 : 0);
 
   const snapGrid = (v: number) => Math.round(v / GRID) * GRID;
+  const MARGIN_REF = MARGIN;
 
   /** Rendered box -> stored box on the reference canvas, never overlapping another widget. */
   const commit = (id: string, next: Box, kind: "move" | "resize" | "nudge") => {
@@ -171,8 +170,12 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
       w: next.w !== cur.w ? snapGrid(Math.max(m.w, stored.w + toRef(next.w - cur.w))) : stored.w,
       h: next.h !== cur.h ? snapGrid(Math.max(m.h, next.h)) : stored.h,
     };
-    if (kind === "resize") cand = fitResize(stored, cand, others, ref, m);
-    else if (kind === "nudge") {
+    if (kind === "resize") {
+      const dir: [number, number] = [next.w !== cur.w ? 1 : 0, next.h !== cur.h ? 1 : 0];
+      savePushed(pushResize(items, id, stored, clampBox(cand, ref, m.w), dir, ref));
+      return true;
+    }
+    if (kind === "nudge") {
       cand = clampBox(cand, ref, m.w);
       if (others.some((o) => overlaps(cand, o))) return false;
     } else cand = nearestFreeSpot(cand, others, ref, m.w);
@@ -184,6 +187,69 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
     });
     return true;
   };
+
+  const savePushed = (next: LayoutItem[]) => {
+    store.update("layout", (l) => {
+      l.layouts[key] = l.layouts[key].map((it) => {
+        const n = next.find((x) => x.i === it.i);
+        return n ? { ...it, x: n.x, y: n.y, w: n.w, h: n.h } : it;
+      });
+    });
+  };
+
+  // Resize from any edge or corner. The handles belong to the widget's own box, so they cannot drift.
+  const onResizeDown = (id: string, dir: [number, number]) => (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const st = items.find((x) => x.i === id);
+    if (!st) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    bringToFront(id);
+    resizing.current = { id, dir, px: e.clientX, py: e.clientY, st: { ...st }, sx, pointerId: e.pointerId };
+    pushedRef.current = items;
+    setPushed(items);
+  };
+  const onResizeMove = (e: PointerEvent<HTMLDivElement>) => {
+    const R = resizing.current;
+    if (!R || e.pointerId !== R.pointerId) return;
+    const t = typeOf(R.id);
+    if (!t) return;
+    const m = minSizes[t];
+    const { st, dir } = R;
+    const dx = (e.clientX - R.px) / R.sx, dy = e.clientY - R.py;
+    let rawW = dir[0] === 1 ? st.w + dx : dir[0] === -1 ? st.w - dx : st.w;
+    let rawH = dir[1] === 1 ? st.h + dy : dir[1] === -1 ? st.h - dy : st.h;
+    if (!e.altKey) {
+      // Snap the moving edge to other widgets' edges and to the 16 px gap next to them (6 screen px).
+      const others = items.filter((x) => x.i !== R.id);
+      const xs = others.flatMap((o) => [o.x, o.x + o.w, o.x - GAP, o.x + o.w + GAP]).concat([MARGIN_REF, ref - MARGIN_REF]);
+      const ys = others.flatMap((o) => [o.y, o.y + o.h, o.y - GAP, o.y + o.h + GAP]);
+      const near = (v: number, list: number[], tol: number) => { const c = list.reduce((b, c2) => (Math.abs(c2 - v) < Math.abs(b - v) ? c2 : b), Infinity); return Math.abs(c - v) <= tol ? c : null; };
+      const tx = 6 / R.sx;
+      if (dir[0] === 1) { const c = near(st.x + rawW, xs, tx); if (c !== null) rawW = c - st.x; }
+      if (dir[0] === -1) { const c = near(st.x + st.w - rawW, xs, tx); if (c !== null) rawW = st.x + st.w - c; }
+      if (dir[1] === 1) { const c = near(st.y + rawH, ys, 6); if (c !== null) rawH = c - st.y; }
+      if (dir[1] === -1) { const c = near(st.y + st.h - rawH, ys, 6); if (c !== null) rawH = st.y + st.h - c; }
+    }
+    const w = snapGrid(Math.min(ref - 2 * MARGIN_REF, Math.max(m.w, rawW)));
+    const h = snapGrid(Math.max(m.h, rawH));
+    const cand: Box = { w, h, x: dir[0] === -1 ? st.x + st.w - w : st.x, y: dir[1] === -1 ? st.y + st.h - h : st.y };
+    const next = pushResize(items, R.id, st, cand, dir, ref);
+    pushedRef.current = next;
+    setPushed(next);
+  };
+  const onResizeUp = (e: PointerEvent<HTMLDivElement>) => {
+    const R = resizing.current;
+    if (!R || e.pointerId !== R.pointerId) return;
+    resizing.current = null;
+    const next = pushedRef.current;
+    pushedRef.current = null;
+    if (next && next !== items) savePushed(next);
+    setPushed(null);
+  };
+
+  // Moveable keeps its own copy of the box; tell it whenever the layout moved anything.
+  useLayoutEffect(() => { moveables.current.forEach((m) => m.updateRect()); });
 
   /** Moveable writes inline styles directly; put the rendered values back so React stays in charge. */
   const resetStyle = (el: HTMLElement, id: string) => {
@@ -265,13 +331,11 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
           return (
             <Moveable
               key={`mv-${w.id}`}
+              ref={(m) => { if (m) moveables.current.set(w.id, m as unknown as MoveableManagerInterface); else moveables.current.delete(w.id); }}
               target={target}
               dragTarget={handle}
               container={boardRef.current}
               draggable
-              resizable={!w.collapsed}
-              renderDirections={w.collapsed ? [] : ["n", "s", "e", "w", "nw", "ne", "sw", "se"]}
-              edge
               origin={false}
               snappable={!alt}
               snapThreshold={6}
@@ -294,40 +358,24 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
                 setDraft((d) => (d ? { ...d, x, y } : d));
               }}
               onDragEnd={(e) => { const d = draftRef.current; resetStyle(e.target as HTMLElement, w.id); if (d) commit(w.id, d, "move"); setDraft(null); }}
-              onResizeStart={(e) => { const r = rects.find((x) => x.i === w.id)!; resizeStart.current = r; resizePointer.current = pointerXY(e.inputEvent); setDraft({ id: w.id, x: r.x, y: r.y, w: r.w, h: r.h }); }}
-              onResize={(e) => {
-                const m = minSizes[w.type];
-                // Size from the pointer: Moveable's own width/height are unreliable for absolutely positioned targets.
-                const p0 = resizePointer.current, p1 = pointerXY(e.inputEvent);
-                const st0 = resizeStart.current;
-                if (!p0 || !p1 || !st0) return;
-                const dx = p1.x - p0.x, dy = p1.y - p0.y;
-                const [dX, dY] = e.direction;
-                let rawW = dX === 1 ? st0.w + dx : dX === -1 ? st0.w - dx : st0.w;
-                let rawH = dY === 1 ? st0.h + dy : dY === -1 ? st0.h - dy : st0.h;
-                if (!alt) {
-                  // Snap the moving edge to other widgets' edges (6 px), like the drag guides.
-                  const xs = rects.filter((r) => r.i !== w.id).flatMap((r) => [r.x, r.x + r.w, r.x - GAP, r.x + r.w + GAP]).concat([0, boardW]);
-                  const ys = rects.filter((r) => r.i !== w.id).flatMap((r) => [r.y, r.y + r.h, r.y - GAP, r.y + r.h + GAP]);
-                  const near = (v: number, list: number[]) => list.reduce((b, c) => (Math.abs(c - v) < Math.abs(b - v) ? c : b), Infinity);
-                  if (dX === 1) { const t = near(st0.x + rawW, xs); if (Math.abs(t - (st0.x + rawW)) <= 6) rawW = t - st0.x; }
-                  if (dX === -1) { const t = near(st0.x + st0.w - rawW, xs); if (Math.abs(t - (st0.x + st0.w - rawW)) <= 6) rawW = st0.x + st0.w - t; }
-                  if (dY === 1) { const t = near(st0.y + rawH, ys); if (Math.abs(t - (st0.y + rawH)) <= 6) rawH = t - st0.y; }
-                  if (dY === -1) { const t = near(st0.y + st0.h - rawH, ys); if (Math.abs(t - (st0.y + st0.h - rawH)) <= 6) rawH = st0.y + st0.h - t; }
-                }
-                const width = Math.max(m.w, rawW), height = Math.max(m.h, rawH);
-                // Left and top handles keep the opposite edge where it was.
-                const st = st0;
-                const x = e.direction[0] === -1 ? Math.max(0, st.x + st.w - width) : st.x;
-                const y = e.direction[1] === -1 ? Math.max(0, st.y + st.h - height) : st.y;
-                e.target.style.width = `${width}px`; e.target.style.height = `${height}px`;
-                e.target.style.left = `${x}px`; e.target.style.top = `${y}px`; e.target.style.transform = "";
-                setDraft((d) => (d ? { ...d, x, y, w: width, h: height } : d));
-              }}
-              onResizeEnd={(e) => { const d = draftRef.current; resetStyle(e.target as HTMLElement, w.id); if (d) commit(w.id, d, "resize"); setDraft(null); }}
             />
           );
         })}
+        {editing && !fullscreenId && widgets.map((w) => {
+          if (w.collapsed) return null;
+          const r = rects.find((x) => x.i === w.id);
+          if (!r) return null;
+          const live = draft?.id === w.id ? draft : r;
+          const dirs: [string, [number, number]][] = [["n", [0, -1]], ["s", [0, 1]], ["e", [1, 0]], ["w", [-1, 0]], ["nw", [-1, -1]], ["ne", [1, -1]], ["sw", [-1, 1]], ["se", [1, 1]]];
+          return (
+            <div key={`rh-${w.id}`} className={cx("rh-box", resizing.current?.id === w.id && "active")} style={{ left: live.x, top: live.y, width: live.w, height: live.h, zIndex: (resizing.current?.id === w.id || draft?.id === w.id ? 900 : r.z) + 1 }}>
+              {dirs.map(([n, d]) => (
+                <div key={n} className={`rh rh-${n}`} data-dir={n} onPointerDown={onResizeDown(w.id, d)} onPointerMove={onResizeMove} onPointerUp={onResizeUp} onPointerCancel={onResizeUp} />
+              ))}
+            </div>
+          );
+        })}
+        {resizing.current && (() => { const r = rects.find((x) => x.i === resizing.current!.id); return r ? <div className="readout" style={{ left: r.x, top: r.y + r.h + 6 }}>{Math.round(r.w / sx)} × {Math.round(r.h)}</div> : null; })()}
         {draft && (
           <div className={cx("readout", overlapNow && "overlap")} style={{ left: draft.x, top: draft.y + draft.h + 6 }}>
             x {Math.round(draft.x / sx)}  y {Math.round(draft.y)} · {Math.round(draft.w)} × {Math.round(draft.h)}
