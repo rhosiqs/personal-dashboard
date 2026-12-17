@@ -214,6 +214,22 @@ export function fitInPlace(drop: Box, others: Box[], ref: number, min: { w: numb
   return others.some((o) => near(o, { x: cur.x + 0.5, y: cur.y + 0.5, w: cur.w - 1, h: cur.h - 1 })) ? null : cur;
 }
 
+/**
+ * Last resort for a drop: the widget lands where it was dropped (below anything that starts above it there),
+ * and the widgets it lands on move down, with the ones under them.
+ */
+export function dropPush<T extends Box & { i: string }>(items: T[], id: string, drop: Box, ref: number, minW: number): T[] {
+  const others = items.filter((o) => o.i !== id);
+  const b = clampBox({ ...drop, x: snap(drop.x), y: snap(drop.y) }, ref, minW);
+  for (let guard = 0; guard < 50; guard++) {
+    const above = others.filter((o) => o.x < b.x + b.w && b.x < o.x + o.w && o.y < b.y && o.y + o.h + GAP > b.y);
+    if (!above.length) break;
+    b.y = Math.max(...above.map((o) => o.y + o.h + GAP));
+  }
+  const placed = items.map((it) => (it.i === id ? { ...it, ...b } : it));
+  return resolveOverlapsDown(placed, id);
+}
+
 /** After a resize: shrink the new box back until it no longer overlaps; keeps the anchored side fixed. */
 export function fitResize(prev: Box, next: Box, others: Box[], ref: number, min: { w: number; h: number }): Box {
   let b = clampBox(next, ref, min.w);

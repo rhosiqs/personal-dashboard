@@ -4,7 +4,7 @@ import Moveable from "react-moveable";
 import { minSizes, type Layout, type LayoutItem, type Widget } from "@pd/shared";
 import { store, useDoc } from "../lib/store";
 import { WidgetFrame, type FrameActions } from "./WidgetFrame";
-import { clampBox, fitInPlace, GRID, pushResize, layoutKey, MARGIN, nearestFreeSpot, normalizeItems, overlaps, refWidth, renderRects, scaleFor, GAP, type Box, type Mode, type Rect } from "./layoutMath";
+import { clampBox, dropPush, fitInPlace, GRID, pushResize, layoutKey, MARGIN, nearestFreeSpot, normalizeItems, overlaps, refWidth, renderRects, scaleFor, GAP, type Box, type Mode, type Rect } from "./layoutMath";
 import { WidgetBody } from "../widgets/registry";
 import { cx } from "../lib/util";
 
@@ -156,6 +156,27 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
   const snapGrid = (v: number) => Math.round(v / GRID) * GRID;
   const MARGIN_REF = MARGIN;
 
+  /**
+   * Where a dragged widget lands, as the whole layout to save: a full-size free spot close by; else it fits
+   * itself into the free space it was dropped in; else it stays where it was dropped and pushes the widgets
+   * there down.
+   */
+  const planMove = (id: string, next: Box): LayoutItem[] | null => {
+    const cur = rects.find((r) => r.i === id);
+    const t = typeOf(id);
+    const stored = items.find((x) => x.i === id);
+    if (!cur || !t || !stored) return null;
+    const m = minSizes[t];
+    const others: Box[] = items.filter((x) => x.i !== id);
+    const cand: Box = { x: snapGrid(stored.x + (next.x - cur.x) / sx), y: snapGrid(Math.max(0, stored.y + (next.y - cur.y))), w: stored.w, h: stored.h };
+    const put = (b: Box) => items.map((it) => (it.i === id ? { ...it, ...b } : it));
+    const spot = nearestFreeSpot(cand, others, ref, m.w);
+    if (Math.hypot(spot.x - cand.x, spot.y - cand.y) <= 48) return put(spot);
+    const fit = fitInPlace(cand, others, ref, m);
+    if (fit) return put(fit);
+    return dropPush(items, id, cand, ref, m.w);
+  };
+
   /** Rendered box -> stored box on the reference canvas, never overlapping another widget. */
   const commit = (id: string, next: Box, kind: "move" | "resize" | "nudge") => {
     const cur = rects.find((r) => r.i === id)!;
@@ -179,11 +200,9 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
       cand = clampBox(cand, ref, m.w);
       if (others.some((o) => overlaps(cand, o))) return false;
     } else {
-      // A full-size free spot close by keeps the size; otherwise the widget fits itself into the space it was
-      // dropped in (narrower or shorter, not below its minimum); only when that space is too small does it move away.
-      const spot = nearestFreeSpot(cand, others, ref, m.w);
-      const fit = Math.hypot(spot.x - cand.x, spot.y - cand.y) <= 48 ? null : fitInPlace(cand, others, ref, m);
-      cand = fit ?? spot;
+      const plan = planMove(id, next);
+      if (plan) savePushed(plan);
+      return true;
     }
     store.update("layout", (l) => {
       const it = l.layouts[key].find((x) => x.i === id)!;
@@ -295,7 +314,15 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
     return { v, h };
   };
 
-  const overlapNow = draft ? rects.some((r) => r.i !== draft.id && overlaps(r, draft)) : false;
+  const overlapNow = false;
+  // While dragging: where the widget will land (and what it will push), shown as a dashed outline.
+  const ghost = useMemo(() => {
+    if (!draft || resizing.current) return null;
+    const plan = planMove(draft.id, draft);
+    if (!plan) return null;
+    const rr = renderRects(plan, s, typeOf, boardW, ref);
+    return rr?.find((r) => r.i === draft.id) ?? null;
+  }, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Too narrow for this free layout even at its smallest scale: one column, like a phone.
   if (!computed) return <PhoneStack widgets={widgets} layout={layout} editing={editing} fullscreenId={fullscreenId} actionsFor={actionsFor} viewport={viewport} />;
@@ -382,6 +409,7 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
           );
         })}
         {resizing.current && (() => { const r = rects.find((x) => x.i === resizing.current!.id); return r ? <div className="readout" style={{ left: r.x, top: r.y + r.h + 6 }}>{Math.round(r.w / sx)} × {Math.round(r.h)}</div> : null; })()}
+        {ghost && <div className="drop-ghost" style={{ left: ghost.x, top: ghost.y, width: ghost.w, height: ghost.h }} aria-hidden />}
         {draft && (
           <div className={cx("readout", overlapNow && "overlap")} style={{ left: draft.x, top: draft.y + draft.h + 6 }}>
             x {Math.round(draft.x / sx)}  y {Math.round(draft.y)} · {Math.round(draft.w)} × {Math.round(draft.h)}

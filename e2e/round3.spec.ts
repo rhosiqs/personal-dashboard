@@ -142,3 +142,51 @@ test("Journal: type right away, the draft survives a reload, closing asks", asyn
   await expect(j.locator(".j-entry")).toHaveCount(1);
   await expect(j.getByLabel("New entry (Markdown)")).toHaveValue("");
 });
+
+test("a large widget dropped into a free area that is too small even at its minimum lands there and pushes the widgets below down", async ({ page }) => {
+  await putLayout(page, (l) => {
+    const d = l.layouts.desktop;
+    const set = (i: string, v: object) => Object.assign(d.find((x) => x.i === i)!, v);
+    set("timer", { x: 24, y: 1100 }); set("stopwatch", { x: 212, y: 1100 }); set("calendar", { x: 24, y: 1300 }); set("month", { x: 400, y: 1300 });
+    set("tasks", { x: 400, y: 1700 }); set("journal", { x: 24, y: 1700, w: 360 });
+    set("projects", { x: 24, y: 440, w: 520 });          // leaves only 232 px above it: less than Notebook's 300 px minimum
+    set("notebook", { x: 936, y: 24, w: 960, h: 700 }); set("notes", { x: 600, y: 740, w: 1296, h: 400 });
+  });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Edit layout/ }).click();
+  const head = page.locator('[data-wid="notebook"] .w-head');
+  const hb = (await head.boundingBox())!;
+  await page.mouse.move(hb.x + 100, hb.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(150, 300, { steps: 25 });
+  await expect(page.locator(".drop-ghost")).toBeVisible();
+  // Above the sticky top bar while dragging.
+  const z = await page.locator('[data-wid="notebook"]').evaluate((e) => Number(getComputedStyle(e).zIndex));
+  expect(z).toBeGreaterThan(50);
+  await page.mouse.up();
+  await page.waitForTimeout(900);
+  const saved = await (await page.request.get("/api/layout")).json();
+  const it = (i: string) => saved.layouts.desktop.find((x: { i: string }) => x.i === i);
+  expect(it("notebook").x).toBeLessThan(200);
+  expect(it("notebook").y).toBeLessThan(260);
+  expect(it("projects").y).toBeGreaterThanOrEqual(it("notebook").y + it("notebook").h + 16);
+  const b = await page.$$eval(".board .widget", (els) => els.map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }));
+  for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
+    const [ax, ay, aw, ah] = b[i], [cx, cy, cw, ch] = b[j];
+    expect(ax < cx + cw - 0.5 && cx < ax + aw - 0.5 && ay < cy + ch - 0.5 && cy < ay + ah - 0.5).toBe(false);
+  }
+});
+
+test("the top bar is small (about 37 px) and its buttons still work", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/");
+  const h = (await page.locator(".app-header").boundingBox())!.height;
+  expect(h).toBeLessThanOrEqual(40);
+  for (const name of ["Edit layout", "Full screen (F11)", "Settings"]) {
+    const b = (await page.getByRole(name === "Settings" ? "link" : "button", { name, exact: true }).boundingBox())!;
+    expect(b.height).toBeGreaterThanOrEqual(28);
+  }
+  await page.getByRole("button", { name: "Edit layout" }).click();
+  await expect(page.getByRole("button", { name: "Add widget" })).toBeVisible();
+});
