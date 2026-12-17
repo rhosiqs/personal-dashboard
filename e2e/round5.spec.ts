@@ -92,6 +92,16 @@ test("calendar: feed colour by default, now line in day view and now marker in t
     await expect(line).toHaveCount(1);
     const color = await line.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(color).not.toBe("rgba(0, 0, 0, 0)");
+    // Hour height is adjustable in the widget settings and saved with the layout.
+    const lineTop = () => line.evaluate((el) => parseFloat((el as HTMLElement).style.top));
+    const t44 = await lineTop();
+    await cal.locator('button[title="Settings"]').click();
+    await page.getByLabel("Hour height").fill("88");
+    await page.keyboard.press("Escape");
+    await expect.poll(lineTop).toBeCloseTo(t44 * 2, 0);
+    await page.waitForTimeout(800);
+    const layout = await (await page.request.get("/api/layout")).json();
+    expect(layout.widgets.find((w: { id: string }) => w.id === "calendar").config.hourPx).toBe(88);
     if (process.env.SHOT) await cal.screenshot({ path: `${process.env.SHOT}/cal-day.png` });
     await page.request.delete(`/api/calendar/sources/${id}`);
     await putDoc(page, "settings", (s) => { s.timezone = origTz; });

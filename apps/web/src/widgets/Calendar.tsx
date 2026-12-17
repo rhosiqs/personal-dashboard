@@ -14,12 +14,17 @@ import { cx } from "../lib/util";
 import { EventDetail, eventTimeText } from "./EventDetail";
 
 type View = "agenda" | "day" | "week";
+export const HOUR_PX_MIN = 16;
+export const HOUR_PX_MAX = 160;
+export const clampHourPx = (n: number) => Math.round(Math.min(HOUR_PX_MAX, Math.max(HOUR_PX_MIN, Number.isFinite(n) ? n : 40)));
 
 export function Calendar() {
   const { widget, setConfig, width, fullscreen } = useWidget();
   const settings = useDoc("settings");
   const tz = settings.timezone;
   const view = cfg<View>(widget, "view", "agenda");
+  const hourCfg = cfg<number | null>(widget, "hourPx", null);
+  const hourPx = (fallback: number) => (typeof hourCfg === "number" ? clampHourPx(hourCfg) : fallback);
   // The widget re-renders only when the day changes; the now line / marker tick on their own once a minute.
   const today = useToday(tz, dateKeyInZone);
   const [day, setDay] = useState(today);
@@ -73,9 +78,9 @@ export function Calendar() {
       {loading ? <Skeleton /> : view === "agenda" ? (
         <Agenda events={events} from={range.from} days={14} today={today} onPick={setSelected} hour12={settings.clock.hour12} />
       ) : view === "day" ? (
-        <TimeGrid days={[day]} events={events} today={today} hourPx={44} onPick={setSelected} selected={selected} />
+        <TimeGrid days={[day]} events={events} today={today} hourPx={hourPx(44)} onPick={setSelected} selected={selected} />
       ) : width >= 640 || fullscreen ? (
-        <TimeGrid days={Array.from({ length: 7 }, (_, i) => addDaysToKey(range.from, i))} events={events} today={today} hourPx={36} onPick={setSelected} selected={selected} />
+        <TimeGrid days={Array.from({ length: 7 }, (_, i) => addDaysToKey(range.from, i))} events={events} today={today} hourPx={hourPx(36)} onPick={setSelected} selected={selected} />
       ) : (
         <Agenda events={events} from={range.from} days={7} today={today} onPick={setSelected} hour12={settings.clock.hour12} showEmpty />
       )}

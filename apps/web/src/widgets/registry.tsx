@@ -8,7 +8,7 @@ import { cfg, useWidget } from "../canvas/context";
 import { Segmented, Switch } from "../ui/ui";
 import { store, useDoc } from "../lib/store";
 import { Clock } from "./Clock";
-import { Calendar } from "./Calendar";
+import { Calendar, clampHourPx, HOUR_PX_MAX, HOUR_PX_MIN } from "./Calendar";
 import { Month } from "./Month";
 import { Tasks } from "./Tasks";
 import { QuickLinks } from "./QuickLinks";
@@ -56,6 +56,19 @@ export function WidgetSettingsExtra({ type }: { type: WidgetType }) {
           <label className="row" style={{ fontSize: 13 }}><Switch checked={settings.clock.showSeconds} label="Show seconds" onChange={(v) => store.update("settings", (s) => { s.clock.showSeconds = v; })} />Show seconds</label>
         </>
       );
+    case "calendar": {
+      const v = cfg<number | null>(widget, "hourPx", null);
+      const cur = typeof v === "number" ? clampHourPx(v) : null;
+      return (
+        <div className="field"><span>Hour height in Day and Week <span className="caption">({cur === null ? "default: 44 px Day, 36 px Week" : `${cur} px`})</span></span>
+          <div className="row" style={{ gap: 6 }}>
+            <input type="range" min={HOUR_PX_MIN} max={HOUR_PX_MAX} step={2} value={cur ?? 40} aria-label="Hour height" className="grow"
+              onChange={(e) => setConfig({ hourPx: clampHourPx(Number(e.target.value)) })} />
+            {cur !== null && <button type="button" className="btn small" onClick={() => setConfig({ hourPx: null })}>Default</button>}
+          </div>
+        </div>
+      );
+    }
     case "month":
       return (
         <div className="field"><span>Week starts on</span>
