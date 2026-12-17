@@ -2,7 +2,7 @@
 
 This file is the design half of the build input. `SPEC.md` (sections 1 to 8 of the spec doc) says what the app does; this file says how it looks. Where the two disagree on behaviour, `SPEC.md` wins. Where they disagree on looks, this file wins.
 
-- Spec doc: "Personal Dashboard v1: Spec and Build Prompts" (Claude Doc)
+- Spec: `SPEC.md` in this repo, copied from the spec doc "Personal Dashboard v1: Spec and Build Prompts" (Claude Doc)
 - Design system: **composed** (from Photographer Cam). Its tokens are used unchanged; everything marked *new* below extends it.
 
 All UI text is English. The prototype uses realistic mock data only.
@@ -11,11 +11,11 @@ All UI text is English. The prototype uses realistic mock data only.
 
 | Artboard | What it shows | Interactive |
 | --- | --- | --- |
-| Desktop · free layout · dark | The whole dashboard at 1440 px: header, all 11 widgets (Quick links hidden by default), edit mode, Add widget menu, event popover, task views, new task form, notebook tabs and preview, archived column | Yes: Edit layout toggle, hide and re-show widgets, Agenda / Day / Week, Matrix / By due date / By priority, Show completed today, New task, notebook tabs, Markdown preview, Archived expand, sticky note bring-to-front, full screen on every widget (Esc exits), drag to move and resize with smart guides in Edit layout, Notebook word wrap, Timer, Stopwatch with laps, Journal add / copy / download, Month calendar (prev / next / Today, click a day for its events). Tweaks: `theme`, `offline`, `bp`, `demoGuides`, `fullscreen` |
+| Desktop · free layout · 1920 reference · dark | The whole dashboard at 1920 px in the SPEC default layout: header, all 11 widgets (Quick links hidden by default), edit mode, Add widget menu, event popover, task views, new task form, notebook tabs and preview, archived column | Yes: Edit layout toggle, hide and re-show widgets, Agenda / Day / Week, Matrix / By due date / By priority, Show completed today, New task, notebook tabs, Markdown preview, Archived expand, sticky note bring-to-front, full screen on every widget (Esc exits), drag to move and resize with smart guides in Edit layout, Notebook word wrap, Timer, Stopwatch with laps, Journal new entry / search / Not filed filter / Filed tick / copy / download, Month calendar (prev / next / Today, click a day for its events). Tweaks: `theme`, `offline`, `bp`, `demoGuides`, `fullscreen` |
 | Edit layout · dragging Sticky notes | Desktop in Edit layout, frozen mid-drag: guide lines, 16 px gap labels with the equal-spacing mark, position and size readout | Yes |
 | Full screen · Notebook | Notebook filling the window, file list shown, long line wrapped | Yes |
-| Tablet · 6 columns · dark | Same component at 834 px with the `md` stacked layout | Yes |
-| Phone · 1 column · light | Same component at 390 px with the `sm` stacked layout, light theme | Yes |
+| Tablet · free layout · 1024 reference · dark | Same component at 1024 px with the tablet free layout | Yes |
+| Phone · 1 column · light | Same component at 390 px in the phone order, light theme | Yes |
 | Widget states and small sizes | Frame states (empty, loading, error, collapsed, edit), every widget at its minimum size, toasts, banners, save indicator | No |
 | Module details | Calendar week view with popover, task drag and drop, rule hint, task detail, delete confirm, sticky note edit / rendered / pinned / colour picker, project list view, notebook find and replace with Markdown split | No |
 | Settings (3 artboards) | Backup with full import flow (errors, preview, confirm dialog, done), TickTick with Matrix rules editor and filter menu, Calendar sources | Yes: section nav, import flow, confirm dialog. Tweaks: `section`, `ticktickConnected`, `theme` |
@@ -194,79 +194,77 @@ Fonts are bundled with the app (no runtime CDN): Inter 400/500/600 and IBM Plex 
 
 ## 4. Layout
 
+Layout behaviour is fixed by SPEC §2.1 and §3.3; this section adds how it looks and the tablet layout the spec leaves to design.
+
 ### Layout model
 
-The owner asked for PowerPoint-style placement: every widget can be moved and resized freely, and alignment comes from smart guides instead of a column grid. That changes the layout model from react-grid-layout to two modes.
+| Screen | Width | Mode | Reference canvas | Stored (`layout.json`) |
+| --- | --- | --- | --- | --- |
+| Desktop | ≥ 1200 px | **Free canvas**, absolutely positioned widgets | 1920 px wide, 24 px margins, 16 px gaps | `layouts.desktop`: `{i, x, y, w, h, z}` in px on the reference canvas |
+| Tablet | 640–1199 px | **Free canvas**, its own layout | 1024 px wide, same margins and gaps | `layouts.tablet`: same shape |
+| Phone | < 640 px | **Stack**, one full-width column | none | `layouts.phoneOrder`: widget ids in order |
 
-| Breakpoint | Width | Mode | Stored per widget | Gap | Container padding |
-| --- | --- | --- | --- | --- | --- |
-| `lg` | ≥ 1000 px | **Free layout.** Absolutely positioned boxes on a board | `x`, `w` as fractions of board width (0–1); `y`, `h` in px | Snap to 16 | 24 |
-| `md` | 641–999 px | **Stack.** 6-column grid, widgets in order, two short widgets may pair side by side | `order`, `h` in px or `auto`, `half` (true for a 3-column widget) | 16 | 20 |
-| `sm` | ≤ 640 px | **Stack.** One column in order | `order`, `h` in px or `auto` | 12 | 12 |
+- **Narrower window than the reference** (SPEC §2.1, decided 2026-12-17): only positions and widths scale. With `s = window width / 1920` (desktop) or `/ 1024` (tablet), each widget gets `x·s` and `max(w·s, min width)`; `y`, `h` and all text stay at 100 %. A widget clamped to its minimum width pushes the widgets to its right (same rows) along, and the page scrolls sideways only if they no longer fit. Below `s = 0.6` nothing scales further and the page scrolls sideways.
+- Overlap is allowed. In Edit mode a click on a widget brings it to the front (`z` + 1); the widget menu has Bring to front and Send to back.
+- Hidden widgets keep their position and size; showing one restores both. Quick links is hidden by default and comes back into the first free space.
+- Board height = lowest widget bottom; in Edit mode 240 px of empty canvas is added below so a widget can be dragged lower.
+- Header: 1 px bottom line, 12/24 padding, wraps on phone.
 
-Why fractions for x and w: the board is 1392 px wide at 1440, but a 1280 px laptop should show the same arrangement narrower, not clipped. Heights stay in px because content (lists, code) needs fixed heights. Content max width 1440 px, centred. Header: 1 px bottom line, 12/24 padding, wraps on phone.
-
-The `lg` free layout and the `md`/`sm` stacks are stored separately (`layouts.lg`, `layouts.md`, `layouts.sm`). Rearranging on desktop never reorders the phone. On first run the stack order is derived from the desktop layout (top to bottom, then left to right) and kept once edited.
-
-Widgets never overlap: a drop that would overlap is refused (red outline and readout during the drag, snaps back on release). Board height = lowest widget bottom; in Edit layout it gets 240 px of extra empty space so a widget can be dragged below the others.
-
-### Default layouts
-
-**`lg`** (px at the 1440 reference, board 1392 wide; store x and w ÷ 1392). **Quick links is hidden by default** (round 4); Month takes its place, and Quick links comes back from Add widget into the first free spot, at its last saved size. Sticky notes are the largest widget in the first screen; Calendar, Tasks and Project status were shrunk in round 3.
+### Default desktop layout (SPEC §2.1, 1920 reference)
 
 | Widget | x | y | w | h |
 | --- | --- | --- | --- | --- |
-| Clock | 0 | 0 | 320 | 216 |
-| Month | 0 | 232 | 320 | 304 |
-| Quick links | hidden | | 320 | 304 |
-| Sticky notes | 336 | 0 | 640 | 536 |
-| Calendar | 992 | 0 | 400 | 536 |
-| Notebook | 0 | 552 | 760 | 480 |
-| Tasks | 776 | 552 | 616 | 480 |
-| Journal | 0 | 1048 | 480 | 360 |
-| Timer | 496 | 1048 | 264 | 168 |
-| Stopwatch | 496 | 1232 | 264 | 176 |
-| Project status | 776 | 1048 | 616 | 360 |
+| Clock | 24 | 24 | 360 | 168 |
+| Timer | 24 | 208 | 172 | 156 |
+| Stopwatch | 212 | 208 | 172 | 156 |
+| Calendar | 24 | 380 | 360 | 300 |
+| Month | 24 | 696 | 360 | 304 |
+| Tasks | 400 | 24 | 520 | 440 |
+| Project status | 400 | 480 | 520 | 200 |
+| Journal | 400 | 696 | 520 | 304 |
+| Notebook | 936 | 24 | 960 | 576 |
+| Sticky notes | 936 | 616 | 960 | 384 |
+| Quick links | hidden | | 360 | 304 |
 
-Columns line up on purpose: Notebook and the Journal + Timer column both end at 760; Tasks and Project status share x 776 and w 616.
+Everything ends at y 1000, so on a 1920×1080 screen the whole dashboard fits in the first screen.
 
-**`md` and `sm`** (order, height; `auto` = as tall as the content, so the page scrolls instead of the widget; `md` half = 3 of 6 columns):
+### Default tablet layout (1024 reference; design's choice, derived from desktop)
 
-| Order | `md` | `sm` |
+Same relative order as desktop, with Sticky notes and Notebook taking the right two-thirds. On a 1024×768 landscape iPad, Clock, Timer, Stopwatch and Sticky notes are in the first screen.
+
+| Widget | x | y | w | h |
+| --- | --- | --- | --- | --- |
+| Clock | 24 | 24 | 336 | 168 |
+| Timer | 24 | 208 | 160 | 156 |
+| Stopwatch | 200 | 208 | 160 | 156 |
+| Sticky notes | 376 | 24 | 624 | 340 |
+| Calendar | 24 | 380 | 336 | 300 |
+| Month | 24 | 696 | 336 | 304 |
+| Notebook | 376 | 380 | 624 | 620 |
+| Tasks | 24 | 1016 | 488 | 440 |
+| Project status | 528 | 1016 | 472 | 200 |
+| Journal | 528 | 1232 | 472 | 224 |
+| Quick links | hidden | | 336 | 304 |
+
+### Phone order
+
+Clock, Sticky notes, Notebook, Timer, Stopwatch, Calendar, Month, Tasks, Project status, Journal (Quick links hidden). Heights: Sticky notes 492, Notebook 576, Calendar 408, Journal 460; every other widget takes its content height, so the page scrolls instead of the widget. Edit mode reorders by dragging the header.
+
+### Minimum sizes (SPEC §2.1) and how content adapts
+
+| Widget | min w × h | Below a threshold |
 | --- | --- | --- |
-| 1 | Clock, half, auto · Month, half, auto | Clock, auto |
-| 1b | (Quick links, hidden) | Month, auto · (Quick links, hidden) |
-| 2 | Sticky notes, 424 | Sticky notes, 492 |
-| 3 | Calendar, 424 | Calendar, 408 |
-| 4 | Timer, half, auto · Stopwatch, half, auto | Timer, auto |
-| 5 | Notebook, 496 | Stopwatch, auto |
-| 6 | Tasks, auto | Quick links, auto |
-| 7 | Journal, 424 | Journal, 408 |
-| 8 | Project status, auto | Notebook, 576 |
-| 9 | | Tasks, auto |
-| 10 | | Project status, auto |
-
-Only Sticky notes (a board), Calendar (an endless agenda), Notebook (a file) and Journal (grows daily) keep a fixed height on tablet and phone. A user-set height in Edit layout replaces `auto`.
-
-Sticky notes stay in the first screen at every breakpoint (no scrolling on a 1440×900 laptop, an 834×1194 tablet or a 390×844 phone).
-
-### Minimum sizes and how content adapts
-
-`lg` minimums are in px; `md`/`sm` minimum height is the px value rounded up to rows.
-
-| Widget | min w × h (px) | Below a threshold |
-| --- | --- | --- |
-| Month | 240 × 240 | Day cells keep 28 px minimum; below w 280 the weekday header shows one letter |
-| Clock | 240 × 176 | Below w 300: time 40, seconds 20, date short ("Thu 17 Dec"), drops "Next" |
+| Clock | 240 × 140 | Height < 200: time 44 px, seconds 22 px, padding 10/14, the "Next" line is dropped |
+| Calendar | 280 × 240 | Week view shows the 7-day strip below w 640 and the time grid at w ≥ 640 |
+| Month | 280 × 260 | Day cells keep 28 px minimum; below w 300 the weekday header shows one letter |
+| Tasks | 360 × 280 | Matrix 2×2 plus a 160 px Unsorted column; quadrant titles truncate with ellipsis; below w 420 quadrant tabs above one list. On phone the quadrants stack, Unsorted last |
 | Quick links | 240 × 176 | Below w 240: badge grid, title in `title` attribute and accessible name |
-| Sticky notes | 320 × 256 | Board keeps note positions; notes past the edge are clamped into view on render, not moved in data |
-| Calendar | 320 × 320 | Week view shows the 7-day strip below w 640 and the time grid at w ≥ 640 |
-| Tasks | 400 × 320 | Matrix 2×2 plus a 160 px Unsorted column needs w ≥ 560 and h ≥ 400. Below that: quadrant tabs above one list. On `sm` the quadrants stack, Unsorted last |
-| Notebook | 400 × 280 | File list (176 px) hides below w 560; files open from a menu on the first tab |
-| Journal | 320 × 240 | Composer stays; entries scroll |
-| Timer | 240 × 160 | Presets collapse into a menu below w 240 |
-| Stopwatch | 240 × 160 | Shows the latest lap only when the widget is under 220 px tall; all laps in full screen |
-| Project status | 400 × 240 | Board with 3 equal columns and a 120 px collapsed Archived column; below w 400 the compact list |
+| Sticky notes | 320 × 240 | Board keeps note positions; notes past the edge are clamped into view on render, not moved in data |
+| Project status | 320 × 160 | Board with 3 equal columns and a 120 px collapsed Archived column; below w 400 the compact list |
+| Journal | 320 × 240 | Toolbar stays; entries scroll |
+| Timer | 160 × 140 | **Compact below w 240**: header keeps only icon, title and full screen (settings and collapse move to the ⋯ menu); status word hidden; controls are ⋯ (presets, +1 min, label), reset and Start |
+| Stopwatch | 160 × 140 | Same compact header; latest lap only, without its total |
+| Notebook | 400 × 300 | File list (176 px) hides below w 560; files open from a menu on the first tab |
 
 ## 5. Components
 
@@ -276,13 +274,13 @@ Sticky notes stay in the first screen at every breakpoint (no scrolling on a 144
 - **Save indicator** (`role="status"`): Saved (`check` icon, `text-muted`), Saving… (spinner, `text-secondary`), Offline · retrying in N s (`alert` icon, `role-red`, 600). Never colour alone.
 - **Edit layout** button: a `button` with `aria-pressed`, a 28×16 switch inside (track `line` off, `amber` on; thumb `ink`), label "Edit layout" ("Edit" on phone).
 - **Add widget** menu: 248 px popover, `label` "Hidden widgets", one row per hidden widget with "Show" in `amber`; empty text "All widgets are on the board. Hide one with its eye button to see it here."
-- **Edit mode**: widget borders turn dashed `text-muted`; each widget shows a grip (drag handle, left of the icon), an eye-off hide button (replaces settings, full screen and collapse), a 24 px resize corner bottom-right. On `lg` the whole header is the drag handle (buttons inside it are not); on `md`/`sm` the grip reorders and the corner changes height only. There are no column bands any more; alignment help is the smart guides (section 6). Normal mode shows none of this.
+- **Edit mode**: widget borders turn dashed `text-muted`; each widget shows a grip (drag handle, left of the icon), an eye-off hide button (replaces settings, full screen and collapse), a 24 px resize corner bottom-right. On desktop and tablet the whole header is the drag handle (buttons inside it are not) and a click brings the widget to the front; on phone the header drag reorders. There are no column bands any more; alignment help is the smart guides (section 6). Normal mode shows none of this.
 
 ### Widget frame
 
 - `surface`, 1 px `line`, `radius-lg`, overflow hidden.
 - Header 44 px: [grip in edit] · module icon (`text-muted`) · title (`widget-title`, ellipsis; editable in widget settings) · module actions · settings (`sliders`) · full screen (`maximize`, becomes `minimize` while full) · collapse (`chevron-up`; `chevron-down` when collapsed).
-- **Full screen** (every widget): the widget fills the window, no radius or border, above everything (z 1000), page scroll locked. Esc, the minimize button or the browser Back gesture exits. Entering full screen leaves Edit layout. Content uses the space: Notebook shows its file list, Tasks the full Matrix, Timer digits 160 px, Stopwatch 120 px with every lap, Project status the 4-column board. Full screen is view state only; it is not saved in the layout.
+- **Full screen** (every widget): the widget fills the window, no radius or border, above everything (z 1000), page scroll locked, and browser fullscreen is requested where supported (SPEC §2.1). Esc or the minimize button exits. Entering full screen leaves Edit layout. Content uses the space: Notebook shows its file list, Tasks the full Matrix, Clock 200 px, Timer digits 160 px, Stopwatch 140 px with every lap, Project status the 4-column board. Full screen is view state only; it is not saved in the layout.
 - Icon buttons 32 px (44 px under `pointer: coarse`), `radius-sm`, hover `raised`.
 - States (States artboard): **empty** (icon 24, one-line title, one-line help, one primary action), **loading** (skeleton bars in `raised`, `aria-busy`), **error** (`alert` in `role-red`, title, cause, "Try again"), **collapsed** (header only; grid height is kept so neighbours do not move).
 
@@ -304,14 +302,14 @@ Sticky notes stay in the first screen at every breakpoint (no scrolling on a 144
 
 ### Clock
 
-Hours and minutes in the `clock` style (56/60 mono 500). **Seconds are half size** (28 px, `text-secondary`, baseline-aligned) so they never compete with the minutes; full date in `text-secondary`; "NOW" `label` in `amber`, event title, "until 15:00" in mono; 4 px progress bar (`raised` track, `amber` fill, `role="progressbar"`); "Next: Seminar in 1 h 34 min" in `caption`. No events left: "No more events today" in `text-muted`.
+Hours and minutes in the `clock` style (56/60 mono 500; 44 px in the 168 px tall default slot). **Seconds are half size** (28 px, 22 px compact, `text-secondary`, baseline-aligned) so they never compete with the minutes; full date in `text-secondary`; "NOW" `label` in `amber`, event title, "until 15:00" in mono; 4 px progress bar (`raised` track, `amber` fill, `role="progressbar"`); "Next: Seminar in 1 h 34 min" in `caption`. No events left: "No more events today" in `text-muted`.
 
 ### Month (*new*, round 4)
 
-A month grid next to the agenda-style Calendar. Same iCal sources and cache as Calendar; no separate data.
+A month grid next to the agenda-style Calendar. Same iCal data as Calendar through `/api/calendar/events` for the visible weeks (SPEC §2.13). Always opens on the current month.
 
 - Top row: "December 2026" (mono 13 600), Today button, previous / next month.
-- Grid: Monday first (weekday `label`s), 5 or 6 week rows filling the widget height. Day number mono 12; days outside the month in `text-muted`. **Today** = `navy` fill. **Selected day** = 2 px `amber` outline (only one, defaults to today). Under each number up to 3 dots (4 px) in the source colours of that day's events.
+- Grid: Monday first by default, Sunday as a widget setting (weekday `label`s), 5 or 6 week rows filling the widget height. Day number mono 12; days outside the month in `text-muted`. **Today** = `navy` fill. **Selected day** = 2 px `amber` outline (only one, defaults to today). Under each number up to 3 dots (4 px) in the source colours of that day's events, then "+n" (8 px, `text-muted`).
 - Bottom line: "Today  3 events · Final exam week, Lab meeting, …" for the selected day, ellipsis.
 - Click a day: selects it and opens a popover inside the widget with that day's events (mono time, title, source dot and name), "No events." when empty; Esc or × closes. The event rows open the same read-only event detail as Calendar.
 - Keyboard: `role="grid"`, arrow keys move the selected day, Enter opens the popover, PageUp / PageDown change month, Home jumps to today.
@@ -365,39 +363,40 @@ File list 176 px (`label` "FILES" + new-file button; mono 12 px rows, selected =
 
 ### Journal (*new*)
 
-Free-form daily log. The owner moves entries into Obsidian by hand, so the widget's job is fast capture and a clean Markdown export.
+Free-form timestamped entries (SPEC §2.10). The owner files entries into Obsidian by hand, so the widget's job is fast capture and clean Markdown export.
 
-- Date row: previous / next day, date in mono, and at right "3 entries · 2026-12-17.md" (`caption`). After an export it says "Copied 3 entries as Markdown" or "Downloaded 2026-12-17.md" in `amber` for 3 s.
-- Entries: mono time (11 px, `text-muted`, 38 px column) + body 13/20 rendered as Markdown (same rules as Sticky notes). Click an entry to edit it in place (mono source, Done).
-- Composer: 2-line mono textarea "Write anything. Markdown works." + Add. Cmd/Ctrl+Enter adds. The entry is stamped with the current time in the dashboard timezone.
-- Header actions: **Copy as Markdown** and **Download .md**. Format, one file per day, ready for an Obsidian daily-notes folder:
+- Toolbar: search field (titles and text), segmented **All / Not filed**, primary **New**.
+- New entry: an inline editor at the top with a 2 px `amber` border: optional title (13 600), Markdown body (mono 12/18), "Markdown · Ctrl/Cmd+Enter saves", Cancel / Save. Autosave about 1 s after typing stops.
+- List: **newest first, grouped by day**. Day header = `label` ("THU 17 DEC") + rule + **Download day** icon. Entry row: mono time (11, `text-muted`, 38 px column), optional title (13 600), body 13/20 rendered as Markdown, and at the right a **Filed** checkbox (`amber` accent) with **Copy as Markdown** and **Download .md** icon buttons. Filed entries drop to 72 % opacity; filing deletes nothing.
+- Export format (SPEC §2.10): YAML front matter, then the body. File name `YYYY-MM-DD-HHmm-title.md`; Download day gives one `YYYY-MM-DD.md` with the day's entries in order.
 
 ```markdown
-# 2026-12-17
+---
+date: 2026-12-17T11:15:00+08:00
+title: "RIN idea"
+---
 
-## 08:40
-Slept badly. Coffee **before** the 9:00 meeting was a mistake.
-
-## 11:15
-Idea: plot RIN against extraction date…
+Plot RIN against extraction date, maybe the old kit is the problem.
 ```
 
-- Storage: `data/journal/YYYY-MM-DD.md` on the server in exactly this format, so the data folder itself can be synced or copied into a vault. No delete-after-export; the owner deletes old days by hand if wanted.
+- Status line (22 px, mono 11, `text-muted`): "5 entries · 3 not filed"; after an export "Copied entry 11:15 as Markdown" / "Downloaded 2026-12-17-1115-rin-idea.md" in `amber` for 3 s.
+- Storage: `/data/journal.json` (SPEC §3.1). No Obsidian integration or vault path in v1.
 
 ### Timer (*new*)
 
-- Countdown `mm:ss` in mono 40 (160 in full screen); minutes and seconds equal size here, because a countdown's seconds matter. `label` status at right: PAUSED (`text-muted`), RUNNING (`amber`).
-- 4 px progress bar, elapsed share, `amber` fill.
-- Presets 5 m / 15 m / 25 m (chips, selected `aria-pressed`), click the digits to type a custom time, reset (`undo` icon), primary Start / Pause.
-- **Done**: the body fills `amber` with `ink` text, status "TIME'S UP", button "Restart"; a short chime plays once (setting: Sound on/off), a browser notification is sent if permission was granted, and a toast "Timer done: 25 min" appears even when the widget is off screen. Stays in this state until Restart or reset.
-- **Running state lives on the server** (decided): `end_at` timestamp, or `remaining_ms` when paused, so a refresh or a second device shows the same countdown and the alert still fires on the open device.
+- Countdown `mm:ss` (`h:mm:ss` from one hour) in mono 40, 34 when compact, 160 in full screen; minutes and seconds equal size here, because a countdown's seconds matter. `label` status at right: PAUSED (`text-muted`), RUNNING (`amber`); hidden when compact.
+- 4 px progress bar, elapsed share, `amber` fill. Optional label under the digits.
+- Controls: presets **5 / 15 / 25 / 50 m** (chips, editable in widget settings), reset (`undo`), **+1** min, primary Start / Pause / Resume. Click the digits for a custom h:m:s. Compact (w < 240): presets, +1 min and label move into the ⋯ menu.
+- **Done**: on every open client the body fills `amber` with `ink` text and flashes once a second (no flashing under reduced motion), status "TIME'S UP", a short chime, a browser notification, and a **Dismiss** button; dismissing on one device dismisses everywhere. If no client was open: "Finished at 14:26" until dismissed.
+- One Timer widget is one timer; more timers = more Timer widgets from Add widget.
+- State on the server (SPEC §2.11, §3.3 `timers.json`): status, durationMs, endsAt or remainingMs, label; clients correct for clock offset with the server time in every response.
 
 ### Stopwatch (*new*)
 
-- Elapsed `hh:mm:ss` in mono 34 with **tenths smaller** (18, `text-secondary`); 120/60 in full screen.
-- Lap list under it, newest first: "Lap 2 · 04:51.7 (split) · 00:10:04.1 (total)", mono 11.
-- Lap (enabled only while running), reset, primary Start / Pause.
-- Server-side state like Timer (decided): `started_at`, `accumulated_ms`, `laps[]`, so it keeps counting across refreshes and devices.
+- **Hours and minutes large, seconds and hundredths smaller** (SPEC §2.12, same rule as Clock): "00:12" mono 32 (26 compact, 140 full screen) + ":34.30" mono 16 (14, 64) in `text-secondary`.
+- Lap list under it, newest first: "Lap 2 · 04:51.70 (split) · 00:10:04.10 (total)", mono 11. Compact shows the latest lap only, without total. **Copy laps** (in the ⋯ menu) copies them as a Markdown table.
+- Lap (enabled only while running), reset, primary Start / Pause / Resume.
+- State on the server: status, startedAt, accumulatedMs, laps; same clock-offset correction as Timer.
 
 ### Markdown
 
@@ -430,11 +429,11 @@ Centred 340 px column: lock tile + "Dashboard", Password (44 px, 16 px text so i
 Rule: a widget should not grow its own scrollbars; the page scrolls instead.
 
 - **One scroll area per widget at most.** Task quadrants and Project status columns no longer scroll on their own; the whole Matrix or board scrolls as one. Quick links, Clock, Timer and Stopwatch are sized so the default content fits with no scroll at all.
-- On `md` and `sm`, widgets whose content is a list (Clock, Quick links, Timer, Stopwatch, Tasks, Project status) take their content height (`auto`), so nothing scrolls inside them.
+- On phone, widgets whose content is a list (Clock, Quick links, Timer, Stopwatch, Month, Tasks, Project status) take their content height, so nothing scrolls inside them. On desktop and tablet the widget menu has **Fit height to content** (SPEC §2.1), which grows the widget instead of scrolling.
 - What still scrolls inside: Calendar agenda, Notebook code, Journal entries, Sticky notes when notes go past the board, and any widget the user shrank below its content on desktop. Full screen removes the need in all of them.
 - **Thin overlay scrollbar** wherever one remains: 6 px, transparent track, `line`-colour thumb with 3 px radius, **hidden until the pointer is over the widget or focus is inside it** (and while scrolling). CSS: `scrollbar-width: thin; scrollbar-color: transparent transparent`, switching to `var(--line) transparent` on `.widget:hover` / `:focus-within`; the `::-webkit-scrollbar` rules give Safari the same 6 px look. On touch devices the system overlay scrollbar is used as is.
 
-### Free layout: drag, resize and smart guides (`lg`)
+### Free layout: drag, resize and smart guides (desktop and tablet)
 
 Works like object alignment in PowerPoint:
 
@@ -442,20 +441,20 @@ Works like object alignment in PowerPoint:
 - **Snap targets**, checked on every pointer move, threshold 6 px on screen:
   - other widgets' left, centre and right edges (x) and top, middle and bottom edges (y);
   - the board's left edge, centre and right edge;
-  - **16 px gap** positions next to every other widget (left − 16, right + 16, top − 16, bottom + 16);
+  - **16 px gap** positions next to every other widget (left − 16, right + 16, top − 16, bottom + 16) (design addition, matches the layout gap);
   - **equal spacing**: when a widget sits between two neighbours on one axis, the position where both gaps are equal.
 - The nearest target on each axis wins; x and y snap independently. Hold **Alt** to move without snapping.
 - **Guides shown while dragging**, in `--guide`, 1 px:
   - a line for each matched edge or centre, spanning both widgets it aligns (full board height for board edges);
   - dashed gap lines to the nearest neighbour on each side (when ≤ 120 px) with a mono label of the distance; equal gaps get "=" after the number, as in PowerPoint's equal-spacing marker;
   - a readout chip at the widget's bottom-left: "x 336  y 0 · 640 × 536" (px at the current width).
-- The dragged widget lifts (overlay shadow, z above others). Overlap → readout and outline turn `role-red` ("Overlaps a widget · release to cancel"), and release puts the widget back.
-- Release saves (Saving… → Saved). Keyboard alternative: focus a widget's grip, arrow keys move 16 px (Shift: 1 px), Alt+arrows resize; the same snapping applies and an `aria-live` message reads the new position.
-- Implementation note: this replaces react-grid-layout on `lg`. A small pointer-events module (or `react-moveable`, which ships snapping guidelines) is enough; positions are plain numbers in `layouts.lg`.
+- The dragged widget lifts (overlay shadow) and comes to the front. Overlap is allowed (SPEC §2.1); nothing is refused.
+- Release saves (Saving… → Saved). Keyboard: focus a widget's header, arrow keys nudge 1 px, Shift+arrow 10 px (SPEC §2.1), Alt+arrows resize; the same snapping applies and an `aria-live` message reads the new position.
+- Implementation: `react-moveable` (SPEC §1) with its snappable guidelines; the gap labels, equal-spacing marks and readout chip are a small custom layer if its built-ins do not match this look.
 
-### Stack layout (`md`, `sm`)
+### Phone stack
 
-Tablets and phones are too narrow for free placement to stay usable, and touch dragging next to scrolling misfires. So in Edit layout: drag the grip (whole header on touch) to reorder, drag the bottom edge to change height in 72 px rows, and on `md` the widget menu has "Half width" so two short widgets (Clock, Quick links, Timer, Stopwatch) can pair. No smart guides there; the order is the alignment. Full screen works the same on every breakpoint.
+Edit mode on phone: drag the header to reorder (SPEC §2.1). No smart guides; the order is the alignment. Full screen works the same everywhere.
 
 ## 7. Accessibility checklist for the build
 
@@ -468,5 +467,5 @@ Tablets and phones are too narrow for free placement to stay usable, and touch d
 ## 8. Open points
 
 1. The Quick links badge uses the `note-*` fills as optional link colours, so a link colour is one of the same 8 names. The spec allows any colour; restricting to 8 keeps contrast safe.
-2. **SPEC changes needed before the build** (round 3). SPEC §2.1 and §3 still describe react-grid-layout and grid-unit layouts. They need: `layouts.lg` as `{x, y, w, h}` with x/w as fractions and y/h in px; `layouts.md` / `layouts.sm` as `{order, h, half}`; four new widget types (`month`, `journal`, `timer`, `stopwatch`), Quick links hidden in the default layout, with their data (`data/journal/*.md`, timer and stopwatch state in `widgets.json`); `notebook.wrap` in settings. the spec doc is the place to change it; this file only shows how it looks.
-3. **Decided in round 4: everything is stored on the server**, Timer and Stopwatch state included. No widget keeps state only in the browser; `localStorage` may cache for speed but the server copy wins. View-only state (full screen, open popovers, Month's selected day and visible month) is the only exception.
+2. **Scaling a narrow window: decided 2026-12-17.** The owner chose to scale positions and widths only; text and heights stay 100 %. Rules in section 4. Effect to check in the build: at 1200 px (s = 0.625) Timer and Stopwatch hit their 160 px minimum and push the column next to them right, so the left column gets wider than its share. SPEC.md §2.1 was changed to match; the spec doc still says the whole canvas scales and needs the same edit.
+3. **Everything is stored on the server** (round 4; SPEC §1): Timer and Stopwatch state included. The browser stores nothing (no localStorage, sessionStorage, IndexedDB or data cookies). Only momentary view state is not saved: full screen, open popovers, Month's selected day.
