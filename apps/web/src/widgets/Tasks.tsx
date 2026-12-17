@@ -76,7 +76,7 @@ export function Tasks() {
             <ListFilter size={14} />{listFilter.length === 0 ? "All lists" : `${listFilter.length} list${listFilter.length > 1 ? "s" : ""}`}
           </button>
           {filterOpen && (
-            <Popover onClose={() => setFilterOpen(false)} style={{ top: 32, left: 0, width: 220 }} label="Filter lists">
+            <Popover float onClose={() => setFilterOpen(false)} style={{ top: 32, left: 0, width: 220 }} label="Filter lists">
               <div className="menu">
                 <button onClick={() => setConfig({ listFilter: [] })}><input type="checkbox" readOnly checked={listFilter.length === 0} tabIndex={-1} />All lists</button>
                 {st.projects.map((p) => (

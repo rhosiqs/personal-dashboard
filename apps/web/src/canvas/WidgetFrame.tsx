@@ -79,7 +79,7 @@ export function WidgetFrame({ widget, style, ctx, actions, className, children, 
             <span style={{ position: "relative" }}>
               <button className="icon-btn sm" aria-label={`${title} settings`} title="Settings" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><SlidersHorizontal size={16} /></button>
               {menu && (
-                <Popover onClose={() => setMenu(false)} style={{ right: 0, top: 30, width: 260 }} label={`${title} settings`}>
+                <Popover float onClose={() => setMenu(false)} style={{ right: 0, top: 30, width: 260 }} label={`${title} settings`}>
                   <WidgetMenu widget={widget} actions={actions} fit={fit} close={() => setMenu(false)} ctx={{ ...ctx, actionsEl }} />
                 </Popover>
               )}

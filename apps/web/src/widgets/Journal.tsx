@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { JournalEntry } from "@pd/shared";
-import { Copy, Download, NotebookPen, Plus, Search } from "lucide-react";
+import { Copy, Download, NotebookPen, Plus, Search, X } from "lucide-react";
 import { cfg, useWidget } from "../canvas/context";
 import { store, useDoc } from "../lib/store";
 import { Markdown } from "../lib/markdown";
-import { EmptyState, Segmented } from "../ui/ui";
+import { Dialog, EmptyState, Segmented } from "../ui/ui";
 import { copyText, cx, downloadText, slug, uid } from "../lib/util";
 import { isoInZone } from "@pd/shared";
 import { dateKeyInZone, fmtDayHeader, partsInZone } from "../lib/time";
@@ -23,7 +23,11 @@ export function entryFileName(e: JournalEntry, tz: string) {
 
 export function Journal() {
   const { widget, setConfig, width } = useWidget();
-  const entries = useDoc("journal").entries;
+  const all = useDoc("journal").entries;
+  const entries = all.filter((e) => !e.draft);
+  const draft = all.filter((e) => e.draft).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const scratchRef = useRef<HTMLTextAreaElement>(null);
+  const [asking, setAsking] = useState(false);
   const tz = useDoc("settings").timezone;
   const filter = cfg<"all" | "not_filed">(widget, "filter", "all");
   const [q, setQ] = useState("");
@@ -61,7 +65,7 @@ export function Journal() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}
-      onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !editor) { e.preventDefault(); setEditor({ id: null, isNew: true }); } }}>
+      onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !editor && e.target !== scratchRef.current) { e.preventDefault(); scratchRef.current?.focus(); } }}>
       <div className="row w-pad" style={{ paddingBottom: 8 }}>
         <label className="search grow">
           <Search size={14} aria-hidden />
@@ -69,11 +73,11 @@ export function Journal() {
         </label>
         <Segmented label="Filter entries" value={filter} onChange={(v) => setConfig({ filter: v })}
           options={[{ value: "all", label: "All" }, { value: "not_filed", label: width < 380 ? "Open" : "Not filed" }]} />
-        <button className="btn small primary" onClick={() => setEditor({ id: null, isNew: true })} title="New entry (Ctrl/Cmd+Enter)"><Plus size={14} />New</button>
+        <button className="btn small primary" onClick={() => scratchRef.current?.focus()} title="New entry (Ctrl/Cmd+Enter)"><Plus size={14} />New</button>
       </div>
       <div className="scroll grow" style={{ padding: "0 12px 4px" }}>
-        {editor?.isNew && <EntryEditor id={editor.id} onCreated={(id) => setEditor({ id, isNew: true })} onClose={() => setEditor(null)} isNew />}
-        {entries.length === 0 && !editor && <EmptyState icon={<NotebookPen size={24} />} title="No entries yet" help="Write down whatever comes to mind. Ctrl/Cmd+Enter saves." />}
+        <Scratch draft={draft} inputRef={scratchRef} onSaved={() => flash("Entry saved")} onAskClose={() => setAsking(true)} />
+        {entries.length === 0 && !draft && <EmptyState icon={<NotebookPen size={24} />} title="No entries yet" help="Just start typing above: it is kept as a draft on the server until you save it." />}
         {entries.length > 0 && shown.length === 0 && <div className="caption" style={{ padding: 8 }}>No entries match.</div>}
         {days.map((d) => (
           <section key={d.key} style={{ marginBottom: 8 }}>
@@ -103,10 +107,68 @@ export function Journal() {
           </section>
         ))}
       </div>
+      {asking && draft && <CloseDraftDialog draft={draft} onCancel={() => setAsking(false)}
+        onDiscard={() => { store.update("journal", (d) => { d.entries = d.entries.filter((x) => x.id !== draft.id); }); setAsking(false); flash("Draft discarded"); }}
+        onSave={(title) => { saveDraft(draft.id, title); setAsking(false); flash("Entry saved"); }} />}
       <div className="mono caption" style={{ height: 22, padding: "0 12px", display: "flex", alignItems: "center", color: status ? "var(--amber)" : undefined }} role="status">
         {status ?? `${entries.length} entr${entries.length === 1 ? "y" : "ies"} · ${notFiled} not filed`}
       </div>
     </div>
+  );
+}
+
+function saveDraft(id: string, title?: string) {
+  store.update("journal", (d) => {
+    const e = d.entries.find((x) => x.id === id);
+    if (!e) return;
+    delete e.draft;
+    if (title?.trim()) e.title = title.trim();
+    e.updatedAt = new Date().toISOString();
+  });
+  store.flushAll();
+}
+
+/**
+ * Notepad-style scratch box at the top: type right away, no title or file name needed. The text is kept on the
+ * server as a draft entry as you type; Save (or Ctrl/Cmd+Enter) turns it into an entry; the close button asks.
+ */
+function Scratch({ draft, inputRef, onSaved, onAskClose }: { draft?: JournalEntry; inputRef: React.RefObject<HTMLTextAreaElement | null>; onSaved: () => void; onAskClose: () => void }) {
+  const change = (body: string) => {
+    const now = new Date().toISOString();
+    if (!draft) {
+      if (!body) return;
+      store.update("journal", (d) => { d.entries.push({ id: uid(), createdAt: now, updatedAt: now, body, filed: false, draft: true }); });
+      return;
+    }
+    store.update("journal", (d) => { const e = d.entries.find((x) => x.id === draft.id); if (e) { e.body = body; e.updatedAt = now; } });
+  };
+  const has = !!draft?.body.trim();
+  return (
+    <div className="j-scratch">
+      <textarea ref={inputRef} className="textarea" rows={3} placeholder="Start writing… (kept as a draft until you save it)" aria-label="New entry (Markdown)"
+        value={draft?.body ?? ""} onChange={(e) => change(e.target.value)}
+        onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && draft && has) { e.preventDefault(); e.stopPropagation(); saveDraft(draft.id); onSaved(); } }} />
+      {draft && (
+        <div className="row">
+          <span className="caption grow">Draft · saved on the server · Ctrl/Cmd+Enter saves as an entry</span>
+          <button className="icon-btn sm" aria-label="Close draft" title="Close draft" onClick={() => (has ? onAskClose() : store.update("journal", (d) => { d.entries = d.entries.filter((x) => x.id !== draft.id); }))}><X size={14} /></button>
+          <button className="btn small primary" disabled={!has} onClick={() => { saveDraft(draft.id); onSaved(); }}>Save entry</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CloseDraftDialog({ draft, onSave, onDiscard, onCancel }: { draft: JournalEntry; onSave: (title: string) => void; onDiscard: () => void; onCancel: () => void }) {
+  const [title, setTitle] = useState(draft.title ?? "");
+  return (
+    <Dialog title="Save this draft as an entry?" onClose={onCancel}
+      footer={<><button className="btn" onClick={onCancel}>Cancel</button><button className="btn c-red" onClick={onDiscard}>Discard</button><button className="btn primary" onClick={() => onSave(title)}>Save entry</button></>}>
+      <label className="field"><span>Title (optional)</span>
+        <input className="input" value={title} data-autofocus maxLength={300} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onSave(title); }} />
+      </label>
+      <div className="caption">Discard deletes the draft from the server.</div>
+    </Dialog>
   );
 }
 

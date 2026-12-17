@@ -182,6 +182,38 @@ export function nearestFreeSpot(moving: Box, others: Box[], ref: number, minW: n
   return { ...b, x: MARGIN, y: bottom + GAP };
 }
 
+/**
+ * Fit a dropped widget into the free space where it was dropped: it keeps its spot and gives up width or height
+ * (never below its minimum) so it no longer touches its neighbours (16 px gap). Null when the space is too small.
+ */
+export function fitInPlace(drop: Box, others: Box[], ref: number, min: { w: number; h: number }): Box | null {
+  const b = clampBox(drop, ref, min.w);
+  let L = MARGIN, R = ref - MARGIN, T = MARGIN, B = Infinity;
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  const near = (o: Box, c: Box) => o.x < c.x + c.w + GAP && c.x < o.x + o.w + GAP && o.y < c.y + c.h + GAP && c.y < o.y + o.h + GAP;
+  let cur: Box = { ...b };
+  for (let pass = 0; pass < 8; pass++) {
+    const hits = others.filter((o) => near(o, cur));
+    if (!hits.length) break;
+    for (const o of hits) {
+      const ox = Math.min(cur.x + cur.w, o.x + o.w) - Math.max(cur.x, o.x);
+      const oy = Math.min(cur.y + cur.h, o.y + o.h) - Math.max(cur.y, o.y);
+      const beside = ox < oy;
+      if (beside) { if (o.x + o.w / 2 < cx) L = Math.max(L, o.x + o.w + GAP); else R = Math.min(R, o.x - GAP); }
+      else { if (o.y + o.h / 2 < cy) T = Math.max(T, o.y + o.h + GAP); else B = Math.min(B, o.y - GAP); }
+    }
+    const w = Math.min(b.w, R - L), h = Math.min(b.h, B - T);
+    if (w < min.w || h < min.h) return null;
+    const x = Math.max(L, Math.min(b.x, R - w)), y = Math.max(T, Math.min(b.y, B - h));
+    cur = { x: snap(x), y: snap(y), w: Math.floor(w / GRID) * GRID, h: Math.floor(h / GRID) * GRID };
+    if (cur.x < L) cur.x += GRID;
+    if (cur.y < T) cur.y += GRID;
+  }
+  if (cur.w < min.w || cur.h < min.h) return null;
+  if (cur.x < MARGIN || cur.x + cur.w > ref - MARGIN) return null;
+  return others.some((o) => near(o, { x: cur.x + 0.5, y: cur.y + 0.5, w: cur.w - 1, h: cur.h - 1 })) ? null : cur;
+}
+
 /** After a resize: shrink the new box back until it no longer overlaps; keeps the anchored side fixed. */
 export function fitResize(prev: Box, next: Box, others: Box[], ref: number, min: { w: number; h: number }): Box {
   let b = clampBox(next, ref, min.w);

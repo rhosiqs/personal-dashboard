@@ -18,10 +18,13 @@ function merge(r: TimersResponse, t0: number, t1: number) {
     if (cur.timers[id]) next.timers[id] = cur.timers[id]; else delete next.timers[id];
     if (cur.stopwatches[id]) next.stopwatches[id] = cur.stopwatches[id]; else delete next.stopwatches[id];
   }
+  // Nothing changed: no new object, so nothing re-renders.
+  if (JSON.stringify(next) === JSON.stringify(cur)) return;
   store.set("timers", next);
 }
 
 export async function pollTimers() {
+  if (typeof document !== "undefined" && document.hidden) return;
   const t0 = Date.now();
   try {
     const r = await api<TimersResponse>("GET", "/api/timers");

@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { Popover } from "../ui/ui";
 import { Markdown } from "../lib/markdown";
 import { eventEndMs, eventStartMs, sourceColorVar, sourceOf } from "../lib/calendar";
-import { fmtTime, keyToDate } from "../lib/time";
+import { fmtLongDate, fmtTime, keyToDate } from "../lib/time";
 import { useDoc } from "../lib/store";
 
 export function eventTimeText(e: CalendarEvent, tz: string, hour12: boolean) {
@@ -12,7 +12,7 @@ export function eventTimeText(e: CalendarEvent, tz: string, hour12: boolean) {
 }
 
 function fullWhen(e: CalendarEvent, tz: string, hour12: boolean) {
-  const day = (ms: number) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(ms));
+  const day = (ms: number) => fmtLongDate(new Date(ms), tz);
   if (e.allDay) {
     const s = keyToDate(e.start, tz).getTime();
     const last = keyToDate(e.end, tz).getTime() - 1;

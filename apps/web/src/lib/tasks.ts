@@ -59,7 +59,7 @@ export function useTasks() {
     users++;
     if (users === 1) {
       void loadTasks();
-      pollTimer = setInterval(() => void loadTasks(), 120_000);
+      pollTimer = setInterval(() => { if (!document.hidden) void loadTasks(); }, 120_000);
     }
     const onFocus = () => { if (Date.now() - (state.syncedAt ? new Date(state.syncedAt).getTime() : 0) > 60_000) void loadTasks(); };
     window.addEventListener("focus", onFocus);

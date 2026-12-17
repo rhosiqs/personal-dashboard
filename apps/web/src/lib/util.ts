@@ -28,3 +28,14 @@ export function slug(s: string) {
 }
 
 export function cx(...a: (string | false | null | undefined)[]) { return a.filter(Boolean).join(" "); }
+
+/**
+ * Font size for a line of monospace digits that should fill the space it has: as large as fits `chars`
+ * characters (in ems of 0.6 each) across `w` and one line of `lineH` ems in `h`, between `min` and `max`.
+ */
+export function fitDigits(w: number, h: number, chars: number, { min = 20, max = 360, lineH = 1.1, fill = 0.92 } = {}) {
+  const byW = (w * fill) / (chars * 0.6);
+  const byH = h / lineH;
+  return Math.round(Math.max(min, Math.min(max, byW, byH)));
+}
+export const clampN = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));

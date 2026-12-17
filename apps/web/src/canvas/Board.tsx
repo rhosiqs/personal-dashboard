@@ -4,7 +4,7 @@ import Moveable from "react-moveable";
 import { minSizes, type Layout, type LayoutItem, type Widget } from "@pd/shared";
 import { store, useDoc } from "../lib/store";
 import { WidgetFrame, type FrameActions } from "./WidgetFrame";
-import { clampBox, GRID, pushResize, layoutKey, MARGIN, nearestFreeSpot, normalizeItems, overlaps, refWidth, renderRects, scaleFor, GAP, type Box, type Mode, type Rect } from "./layoutMath";
+import { clampBox, fitInPlace, GRID, pushResize, layoutKey, MARGIN, nearestFreeSpot, normalizeItems, overlaps, refWidth, renderRects, scaleFor, GAP, type Box, type Mode, type Rect } from "./layoutMath";
 import { WidgetBody } from "../widgets/registry";
 import { cx } from "../lib/util";
 
@@ -178,7 +178,13 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
     if (kind === "nudge") {
       cand = clampBox(cand, ref, m.w);
       if (others.some((o) => overlaps(cand, o))) return false;
-    } else cand = nearestFreeSpot(cand, others, ref, m.w);
+    } else {
+      // A full-size free spot close by keeps the size; otherwise the widget fits itself into the space it was
+      // dropped in (narrower or shorter, not below its minimum); only when that space is too small does it move away.
+      const spot = nearestFreeSpot(cand, others, ref, m.w);
+      const fit = Math.hypot(spot.x - cand.x, spot.y - cand.y) <= 48 ? null : fitInPlace(cand, others, ref, m);
+      cand = fit ?? spot;
+    }
     store.update("layout", (l) => {
       const it = l.layouts[key].find((x) => x.i === id)!;
       Object.assign(it, cand);

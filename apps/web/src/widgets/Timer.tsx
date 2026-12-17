@@ -7,7 +7,7 @@ import { useNow } from "../lib/useNow";
 import { alerted, askNotificationPermission, chime, notify, primeAudio, putStopwatch, putTimer, useTimerSync } from "../lib/timers";
 import { fmtDuration, fmtTime } from "../lib/time";
 import { Popover } from "../ui/ui";
-import { copyText, cx } from "../lib/util";
+import { clampN, copyText, cx, fitDigits } from "../lib/util";
 import { store } from "../lib/store";
 
 const idleTimer = (ms: number): TimerState => ({ label: "", status: "idle", durationMs: ms, dismissed: false });
@@ -64,7 +64,14 @@ export function Timer() {
   };
   const preset = (m: number) => set({ status: "idle", durationMs: m * 60_000, endsAt: undefined, remainingMs: undefined, finishedAt: undefined, dismissed: false });
 
-  const size = fullscreen ? Math.min(160, width / 5) : compact ? 34 : 40;
+  const shown = fmtDuration(Math.max(0, Math.ceil(remaining / 1000) * 1000));
+  const showChips = !compact && height >= 150;
+  // Digits fill the room the widget has; controls, bar and label keep their own space.
+  const ctrlH = showChips && width < 420 ? 64 : 32;
+  const size = fullscreen
+    ? fitDigits(width * 0.8, height * 0.45, shown.length, { max: 420 })
+    : fitDigits(width - (compact ? 20 : 24) - (compact ? 0 : 84), height - 46 - (compact ? 8 : 10) - ctrlH - 10 - 18 - (state.label && !compact ? 18 : 0), shown.length, { min: 24, max: 300 });
+  const captionSize = clampN(Math.round(size * 0.3), 12, 28);
   const progress = state.durationMs > 0 ? Math.min(1, Math.max(0, 1 - Math.max(0, remaining) / state.durationMs)) : 0;
   const running = state.status === "running" && !finished;
   const statusWord = ringing ? "TIME'S UP" : finished ? "FINISHED" : running ? "RUNNING" : state.status === "paused" ? "PAUSED" : "";
@@ -76,26 +83,26 @@ export function Timer() {
   return (
     <div className={cx("timer-body", ringing && "ringing")} style={{ height: "100%", display: "flex", flexDirection: "column", justifyContent: fullscreen ? "center" : "flex-start", alignItems: fullscreen ? "center" : "stretch", padding: compact ? "0 10px 8px" : "0 12px 10px", gap: 6 }}>
       <div className="row" style={{ alignItems: "baseline" }}>
-        <button className="digits mono" style={{ fontSize: size, lineHeight: 1.1 }} onClick={() => !running && setCustom(true)} aria-label={`Remaining ${fmtDuration(Math.max(0, remaining))}. ${running ? "" : "Click to set a custom time."}`} title={running ? undefined : "Set a custom time"}>
-          {fmtDuration(Math.max(0, Math.ceil(remaining / 1000) * 1000))}
+        <button className="digits mono" data-digits style={{ fontSize: size, lineHeight: 1.1 }} onClick={() => !running && setCustom(true)} aria-label={`Remaining ${fmtDuration(Math.max(0, remaining))}. ${running ? "" : "Click to set a custom time."}`} title={running ? undefined : "Set a custom time"}>
+          {shown.slice(0, -3)}<span className="secs">{shown.slice(-3)}</span>
         </button>
         <span className="grow" />
         {!compact && statusWord && <span className="label" style={{ color: running || ringing ? (ringing ? "var(--ink)" : "var(--amber)") : undefined }}>{statusWord}</span>}
       </div>
       {!ringing && <div role="progressbar" aria-label="Elapsed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} className="bar" style={{ width: fullscreen ? "60vw" : undefined }}><div style={{ width: `${progress * 100}%` }} /></div>}
-      {state.label && !compact && <div className="caption ellipsis" style={{ fontSize: fullscreen ? 20 : 12, color: ringing ? "var(--ink)" : undefined }}>{state.label}</div>}
+      {state.label && !compact && <div className="caption ellipsis" style={{ fontSize: captionSize, color: ringing ? "var(--ink)" : undefined }}>{state.label}</div>}
       {finished && !state.dismissed && !ringing && <div className="caption">Finished at {fmtTime(new Date(finishedAt), settings.timezone, settings.clock.hour12)}</div>}
       <div className={cx("row", compact && "compact-ctrls")} style={{ marginTop: "auto", gap: 4, flexWrap: "wrap", justifyContent: fullscreen ? "center" : undefined }}>
         {finished && !state.dismissed ? (
           <button className="btn primary grow" onClick={dismiss} style={{ justifyContent: "center" }}>Dismiss</button>
         ) : (
           <>
-            {!compact && height >= 150 && presetChips}
-            {(compact || height < 150) && (
+            {showChips && presetChips}
+            {!showChips && (
               <span style={{ position: "relative" }}>
                 <button className="icon-btn sm" aria-label="More timer options" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><Ellipsis size={16} /></button>
                 {menu && (
-                  <Popover onClose={() => setMenu(false)} style={{ bottom: 30, left: 0, width: 200 }} label="Timer options">
+                  <Popover float onClose={() => setMenu(false)} style={{ bottom: 30, left: 0, width: 200 }} label="Timer options">
                     <div className="row" style={{ flexWrap: "wrap", gap: 4, marginBottom: 6 }}>{presetChips}</div>
                     <div className="menu">
                       <button onClick={() => { plus1(); setMenu(false); }}>+1 min</button>
@@ -108,7 +115,7 @@ export function Timer() {
             )}
             <span className="grow" />
             <button className="icon-btn sm" aria-label="Reset timer" title="Reset" onClick={reset}><RotateCcw size={16} /></button>
-            {!compact && height >= 150 && <button className="btn small" onClick={plus1} aria-label="Add one minute">+1</button>}
+            {showChips && <button className="btn small" onClick={plus1} aria-label="Add one minute">+1</button>}
             {running ? <button className="btn small primary" onClick={pause}>Pause</button>
               : state.status === "paused" ? <button className="btn small primary" onClick={resume}>Resume</button>
                 : <button className="btn small primary" onClick={() => start()} disabled={state.durationMs <= 0}>Start</button>}
@@ -200,19 +207,27 @@ export function Stopwatch() {
 
   const h = Math.floor(elapsed / 3_600_000), m = Math.floor((elapsed % 3_600_000) / 60_000), s = Math.floor((elapsed % 60_000) / 1000), cs = Math.floor((elapsed % 1000) / 10);
   const p = (n: number) => String(n).padStart(2, "0");
-  const big = fullscreen ? Math.min(140, width / 6) : compact ? 26 : 32;
-  const small = fullscreen ? Math.min(64, width / 13) : compact ? 14 : 16;
-  const showLaps = compact ? laps.slice(0, 1) : fullscreen ? laps : laps.slice(0, Math.max(1, Math.floor((height - 46 - 50 - 44) / 18)));
+  // Big part plus seconds and hundredths at half size: about 2 + 3 (or 4 + 3 with hours) characters wide.
+  const chars = (h > 0 ? 4 : 2) + 3;
+  const lapRows = laps.length ? Math.min(laps.length, compact ? 1 : 3) : 0;
+  const big = fullscreen
+    ? fitDigits(width * 0.8, height * 0.4, chars, { max: 380 })
+    : fitDigits(width - (compact ? 20 : 24), height - 46 - (compact ? 8 : 10) - 32 - 12 - lapRows * 18, chars, { min: 24, max: 300 });
+  const small = Math.round(big / 2);
+  const lapSize = clampN(Math.round(big * 0.28), 11, 22);
+  const lapLine = Math.round(lapSize * 1.6);
+  const bigH = big * 1.1;
+  const showLaps = compact ? laps.slice(0, 1) : fullscreen ? laps : laps.slice(0, Math.max(1, Math.floor((height - 46 - 10 - 32 - 12 - bigH) / lapLine)));
 
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: fullscreen ? "center" : "stretch", justifyContent: fullscreen ? "center" : "flex-start", padding: compact ? "0 10px 8px" : "0 12px 10px", gap: 4, minHeight: 0 }}>
       <div className="mono" style={{ whiteSpace: "nowrap", lineHeight: 1.1 }} aria-label={`Elapsed ${fmtDuration(elapsed, { hundredths: true })}`}>
-        <span style={{ fontSize: big, fontWeight: 500 }}>{h > 0 ? `${h}:${p(m)}` : `${p(m)}`}</span>
-        <span style={{ fontSize: small, color: "var(--text-secondary)" }}>:{p(s)}.{p(cs)}</span>
+        <span data-digits style={{ fontSize: big, fontWeight: 500 }}>{h > 0 ? `${h}:${p(m)}` : `${p(m)}`}</span>
+        <span className="secs" style={{ fontSize: small }}>:{p(s)}.{p(cs)}</span>
       </div>
       <div className={cx(fullscreen ? "scroll" : undefined)} style={{ display: "grid", gap: 0, minHeight: 0, overflow: fullscreen ? undefined : "hidden", maxHeight: fullscreen ? "40vh" : undefined }}>
         {showLaps.map((l) => (
-          <div key={l.n} className="mono caption ellipsis" style={{ fontSize: fullscreen ? 16 : 11, lineHeight: fullscreen ? "24px" : "18px" }}>
+          <div key={l.n} className="mono caption ellipsis" style={{ fontSize: lapSize, lineHeight: `${lapLine}px` }}>
             Lap {l.n} · {fmtDuration(l.split, { hundredths: true })}{!compact && <> · {fmtDuration(l.total, { hundredths: true })}</>}
           </div>
         ))}
@@ -221,7 +236,7 @@ export function Stopwatch() {
         <span style={{ position: "relative" }}>
           <button className="icon-btn sm" aria-label="More stopwatch options" aria-expanded={menu} onClick={() => setMenu((x) => !x)}><Ellipsis size={16} /></button>
           {menu && (
-            <Popover onClose={() => setMenu(false)} style={{ bottom: 30, left: 0, width: 180 }} label="Stopwatch options">
+            <Popover float onClose={() => setMenu(false)} style={{ bottom: 30, left: 0, width: 180 }} label="Stopwatch options">
               <div className="menu"><button onClick={() => void copyLaps()} disabled={!laps.length}><Copy size={14} />Copy laps</button></div>
             </Popover>
           )}

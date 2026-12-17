@@ -71,6 +71,18 @@ describe("stored-data API", () => {
     expect(del.json().index.files).toHaveLength(0);
   });
 
+  it("notebook drafts: created without a chosen name, saved by naming them", async () => {
+    const { app } = await makeApp();
+    const c = await app.inject({ method: "POST", url: "/api/notebook/files", payload: { name: "Untitled 1.md", content: "", draft: true } });
+    const id = c.json().file.id;
+    expect(c.json().file.draft).toBe(true);
+    const typed = await app.inject({ method: "PUT", url: `/api/notebook/files/${id}`, headers: { "if-match": "1" }, payload: { content: "hello" } });
+    expect(typed.json().file.draft).toBe(true);
+    const named = await app.inject({ method: "PUT", url: `/api/notebook/files/${id}`, headers: { "if-match": "2" }, payload: { name: "hello.md", draft: false } });
+    expect(named.json().file.draft).toBeUndefined();
+    expect(named.json().file.name).toBe("hello.md");
+  });
+
   it("logs only method, path, status and timing", async () => {
     const { app, logs } = await makeApp();
     const s = (await app.inject({ url: "/api/journal" })).json();

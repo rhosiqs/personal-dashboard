@@ -130,7 +130,7 @@ function NoteView({ note, editing, boardW, boardH, onEdit, onDone, onFront, patc
             <span style={{ position: "relative" }}>
               <button className="icon-btn sm" aria-label="Colour" aria-expanded={palette} onClick={() => setPalette((p) => !p)}><Palette size={14} /></button>
               {palette && (
-                <Popover onClose={() => setPalette(false)} style={{ bottom: 30, right: -60, width: 176 }} label="Note colour">
+                <Popover float onClose={() => setPalette(false)} style={{ bottom: 30, right: -60, width: 176 }} label="Note colour">
                   <div className="note-palette">
                     {sourceColors.map((c: NoteColor) => (
                       <button key={c} className={cx("swatch-btn big", note.color === c && "sel")} aria-pressed={note.color === c} aria-label={c} title={c}
