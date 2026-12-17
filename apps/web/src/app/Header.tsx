@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { AlertCircle, Check, Loader2, Plus, Settings as SettingsIcon } from "lucide-react";
-import { widgetTitles, type Layout, type WidgetType } from "@pd/shared";
+import { AlertCircle, Check, Expand, Loader2, Plus, Settings as SettingsIcon, Shrink } from "lucide-react";
+import { togglePageFullscreen, usePageFullscreen } from "./pageFullscreen";
+import { minSizes, widgetTitles, type Layout, type WidgetType } from "@pd/shared";
 import { store, useDoc, useStore } from "../lib/store";
-import { ensureItems, type Mode } from "../canvas/layoutMath";
+import { ensureItems, nearestFreeSpot, type Mode } from "../canvas/layoutMath";
 import { Popover } from "../ui/ui";
 import { uid } from "../lib/util";
 import { linkProps } from "./router";
@@ -17,6 +18,7 @@ export function SaveIndicator() {
 
 export function Header({ editing, setEditing, mode }: { editing: boolean; setEditing: (v: boolean) => void; mode: Mode }) {
   const [menu, setMenu] = useState(false);
+  const fs = usePageFullscreen();
   return (
     <header className="app-header">
       <h1>Dashboard</h1>
@@ -31,6 +33,9 @@ export function Header({ editing, setEditing, mode }: { editing: boolean; setEdi
       <button className="btn small ghost edit-toggle" aria-pressed={editing} onClick={() => setEditing(!editing)}>
         <span className="mini-switch" aria-hidden />{mode === "phone" ? "Edit" : "Edit layout"}
       </button>
+      <button className="icon-btn" aria-pressed={fs} aria-label={fs ? "Exit full screen (F11 or Esc)" : "Full screen (F11)"} title={fs ? "Exit full screen (F11 or Esc)" : "Full screen (F11)"} onClick={togglePageFullscreen}>
+        {fs ? <Shrink size={16} /> : <Expand size={16} />}
+      </button>
       <a className="icon-btn" aria-label="Settings" title="Settings" {...linkProps("/settings")}><SettingsIcon size={16} /></a>
     </header>
   );
@@ -39,7 +44,20 @@ export function Header({ editing, setEditing, mode }: { editing: boolean; setEdi
 function AddWidgetMenu({ onClose }: { onClose: () => void }) {
   const layout = useDoc("layout");
   const hidden = layout.widgets.filter((w) => !w.visible);
-  const show = (id: string) => store.update("layout", (l) => { l.widgets.find((w) => w.id === id)!.visible = true; return ensureItems(l); });
+  const show = (id: string) => store.update("layout", (l) => {
+    l.widgets.find((w) => w.id === id)!.visible = true;
+    const out = ensureItems(l);
+    // The restored position may be taken by now: move it to the nearest free spot.
+    for (const key of ["desktop", "tablet"] as const) {
+      const ref = key === "desktop" ? 1920 : 1024;
+      const it = out.layouts[key].find((x) => x.i === id);
+      const type = out.widgets.find((w) => w.id === id)!.type;
+      if (!it) continue;
+      const others = out.layouts[key].filter((x) => x.i !== id && out.widgets.find((w) => w.id === x.i)?.visible);
+      Object.assign(it, nearestFreeSpot(it, others, ref, minSizes[type].w));
+    }
+    return out;
+  });
   const addNew = (type: WidgetType) => store.update("layout", (l: Layout) => {
     const n = l.widgets.filter((w) => w.type === type).length + 1;
     l.widgets.push({ id: `${type}-${uid(8)}`, type, title: `${widgetTitles[type]} ${n}`, visible: true, collapsed: false, config: type === "timer" ? { presets: [5, 15, 25, 50] } : {} });

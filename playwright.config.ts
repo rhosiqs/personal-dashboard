@@ -6,7 +6,14 @@ const PORT = 18788;
 export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
-  use: { baseURL: `http://127.0.0.1:${PORT}`, channel: process.env.PW_CHANNEL || undefined, trace: "off" },
+  workers: 1,
+  use: {
+    baseURL: `http://127.0.0.1:${PORT}`,
+    channel: process.env.PW_CHANNEL || undefined,
+    // PW_EXECUTABLE points at a specific Chromium binary when the bundled one does not match.
+    launchOptions: process.env.PW_EXECUTABLE ? { executablePath: process.env.PW_EXECUTABLE } : undefined,
+    trace: "off",
+  },
   webServer: {
     command: `rm -rf .tmp-e2e && mkdir -p .tmp-e2e && PORT=${PORT} DATA_DIR=.tmp-e2e PUBLIC_URL=http://127.0.0.1:${PORT} node apps/server/dist/index.js`,
     url: `http://127.0.0.1:${PORT}/api/health`,

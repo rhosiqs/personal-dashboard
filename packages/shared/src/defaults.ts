@@ -72,8 +72,8 @@ const tablet: [string, number, number, number, number][] = [
   ["notebook", 376, 380, 624, 620],
   ["tasks", 24, 1016, 488, 440],
   ["projects", 528, 1016, 472, 200],
-  ["journal", 528, 1232, 472, 224],
-  ["quicklinks", 24, 1472, 336, 304],
+  ["journal", 528, 1232, 472, 240],
+  ["quicklinks", 24, 1488, 336, 304],
 ];
 
 const phoneOrder = [

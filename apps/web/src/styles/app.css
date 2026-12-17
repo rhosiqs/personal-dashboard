@@ -104,7 +104,7 @@ input[type="checkbox"] { accent-color: var(--amber); width: 15px; height: 15px; 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* ---- canvas ---- */
-.board-wrap { position: relative; overflow-x: auto; overflow-y: visible; }
+.board-wrap { position: relative; overflow-x: hidden; overflow-y: visible; }
 .board { position: relative; margin: 0 auto; }
 .board.phone { display: grid; gap: 12px; padding: 12px; }
 .widget {
@@ -173,3 +173,12 @@ input[type="checkbox"] { accent-color: var(--amber); width: 15px; height: 15px; 
 .c-red { color: var(--role-red); } .c-amber { color: var(--role-amber); } .c-blue { color: var(--role-blue); } .c-green { color: var(--role-green); } .c-grey { color: var(--role-grey); }
 .bg-red { background: var(--role-red); } .bg-amber { background: var(--role-amber); } .bg-blue { background: var(--role-blue); } .bg-green { background: var(--role-green); } .bg-grey { background: var(--role-grey); }
 .fill-red { background: var(--role-red-fill); } .fill-amber { background: var(--role-amber-fill); } .fill-blue { background: var(--role-blue-fill); } .fill-green { background: var(--role-green-fill); } .fill-grey { background: var(--role-grey-fill); }
+
+/* Whole-dashboard full screen: no page scrollbars, scrolling by wheel/touch still works. */
+html.page-fs, html.page-fs body { scrollbar-width: none; overflow-x: hidden; }
+html.page-fs::-webkit-scrollbar, html.page-fs body::-webkit-scrollbar { display: none; width: 0; height: 0; }
+html.page-fs { background: var(--ink); }
+
+/* Resize from any edge or corner: the border is the handle. Only the bottom-right grip is drawn. */
+.moveable-control-box .moveable-direction:not(.moveable-se) { background: transparent !important; border-color: transparent !important; }
+.moveable-control-box .moveable-line.moveable-direction { background: transparent !important; }
