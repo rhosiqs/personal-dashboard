@@ -262,7 +262,6 @@ export function Notebook() {
                 );
               })}
             </div>
-            {!showFiles || <button className="icon-btn sm" aria-label="New file" title="New file" onClick={() => setDialog({ kind: "new" })} style={{ flex: "none" }}><FilePlus size={14} /></button>}
             {isMd && (
               <span style={{ flex: "none", paddingRight: 6 }}>
                 <Segmented label="Markdown view" value={preview} onChange={(v) => setConfig({ preview: v })}

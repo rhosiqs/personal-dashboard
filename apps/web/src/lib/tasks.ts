@@ -28,6 +28,11 @@ export async function loadTasks(force = false) {
   const my = ++seq;
   set({ loading: true });
   try {
+    if (!state.loaded || state.status === 401) {
+      // Ask first, so a dashboard without TickTick makes no failing request.
+      const st = await api<{ connected: boolean; needsReconnect?: boolean }>("GET", "/api/ticktick/status");
+      if (!st.connected) { if (my === seq) set({ loading: false, loaded: true, error: "TickTick is not connected", status: 401, tasks: [] }); return; }
+    }
     const q = new URLSearchParams();
     if (includeCompleted) q.set("includeCompletedToday", "1");
     if (force) q.set("refresh", "1");

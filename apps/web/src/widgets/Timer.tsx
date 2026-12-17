@@ -85,7 +85,7 @@ export function Timer() {
       {!ringing && <div role="progressbar" aria-label="Elapsed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} className="bar" style={{ width: fullscreen ? "60vw" : undefined }}><div style={{ width: `${progress * 100}%` }} /></div>}
       {state.label && !compact && <div className="caption ellipsis" style={{ fontSize: fullscreen ? 20 : 12, color: ringing ? "var(--ink)" : undefined }}>{state.label}</div>}
       {finished && !state.dismissed && !ringing && <div className="caption">Finished at {fmtTime(new Date(finishedAt), settings.timezone, settings.clock.hour12)}</div>}
-      <div className="row" style={{ marginTop: "auto", gap: 4, flexWrap: "wrap", justifyContent: fullscreen ? "center" : undefined }}>
+      <div className={cx("row", compact && "compact-ctrls")} style={{ marginTop: "auto", gap: 4, flexWrap: "wrap", justifyContent: fullscreen ? "center" : undefined }}>
         {finished && !state.dismissed ? (
           <button className="btn primary grow" onClick={dismiss} style={{ justifyContent: "center" }}>Dismiss</button>
         ) : (
@@ -217,7 +217,7 @@ export function Stopwatch() {
           </div>
         ))}
       </div>
-      <div className="row" style={{ marginTop: "auto", gap: 4, justifyContent: fullscreen ? "center" : undefined }}>
+      <div className={cx("row", compact && "compact-ctrls")} style={{ marginTop: "auto", gap: 4, justifyContent: fullscreen ? "center" : undefined }}>
         <span style={{ position: "relative" }}>
           <button className="icon-btn sm" aria-label="More stopwatch options" aria-expanded={menu} onClick={() => setMenu((x) => !x)}><Ellipsis size={16} /></button>
           {menu && (

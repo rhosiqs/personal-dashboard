@@ -1,0 +1,16 @@
+import { defineConfig } from "@playwright/test";
+
+// Smoke test against the built app (npm run build first). Data goes to a throwaway folder.
+// PW_CHANNEL=chrome uses an installed Google Chrome instead of Playwright's own Chromium.
+const PORT = 18788;
+export default defineConfig({
+  testDir: "e2e",
+  timeout: 60_000,
+  use: { baseURL: `http://127.0.0.1:${PORT}`, channel: process.env.PW_CHANNEL || undefined, trace: "off" },
+  webServer: {
+    command: `rm -rf .tmp-e2e && mkdir -p .tmp-e2e && PORT=${PORT} DATA_DIR=.tmp-e2e PUBLIC_URL=http://127.0.0.1:${PORT} node apps/server/dist/index.js`,
+    url: `http://127.0.0.1:${PORT}/api/health`,
+    reuseExistingServer: false,
+    timeout: 30_000,
+  },
+});

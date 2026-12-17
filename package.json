@@ -14,13 +14,15 @@
     "typecheck": "tsc -p packages/shared && tsc -p apps/server && tsc -p apps/web",
     "lint": "eslint .",
     "test": "vitest run",
-    "start": "node apps/server/dist/index.js"
+    "start": "node apps/server/dist/index.js",
+    "e2e": "playwright test"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^22.10.0",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",

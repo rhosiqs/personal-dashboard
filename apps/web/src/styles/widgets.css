@@ -162,3 +162,5 @@
   .matrix-2x2 { grid-template-columns: 1fr; }
   .app-header { padding: 10px 12px; }
 }
+.compact-ctrls { gap: 2px !important; flex-wrap: nowrap !important; }
+.compact-ctrls .btn.small { padding: 0 8px; }
