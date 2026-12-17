@@ -1,0 +1,36 @@
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public body?: unknown) { super(message); }
+}
+
+/** Called when any request answers 401 (login required). */
+let onUnauthorized: () => void = () => {};
+export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
+
+export async function api<T = unknown>(
+  method: string, path: string, body?: unknown, opts: { ifMatch?: number; signal?: AbortSignal } = {},
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["content-type"] = "application/json";
+  if (opts.ifMatch !== undefined) headers["if-match"] = String(opts.ifMatch);
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: "same-origin", cache: "no-store", signal: opts.signal,
+    });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new ApiError(0, "Offline");
+  }
+  const text = await res.text();
+  let data: unknown = undefined;
+  try { data = text ? JSON.parse(text) : undefined; } catch { data = text; }
+  if (res.status === 401 && path !== "/api/login") onUnauthorized();
+  if (!res.ok) {
+    const msg = (data as { error?: string } | undefined)?.error ?? `Request failed (${res.status})`;
+    throw new ApiError(res.status, msg, data);
+  }
+  return data as T;
+}
+
+export const get = <T,>(p: string) => api<T>("GET", p);

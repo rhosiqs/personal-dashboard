@@ -1,0 +1,103 @@
+/* Tokens from DESIGN.md section 3 (composed design system + dashboard extensions). */
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #0B0B0C;
+  --surface: #161617;
+  --raised: #1F1F21;
+  --line: #2C2C2F;
+  --text: #EDEBE7;
+  --text-secondary: #A9A6A0;
+  --text-muted: #8A8781;
+  --disabled: #55534F;
+  --amber: #D6A64A;
+  --army-green: #5E6B44;
+  --navy: #23304D;
+  --role-red: #E5706A;
+  --role-red-fill: #3A1E1D;
+  --role-amber: #E8904A;
+  --role-amber-fill: #3B2715;
+  --role-blue: #7AA2EA;
+  --role-blue-fill: #1C2840;
+  --role-green: #7FC483;
+  --role-green-fill: #1E3020;
+  --role-grey: #9C9993;
+  --role-grey-fill: #262628;
+  --note-yellow: #4A4020;
+  --note-orange: #4D3220;
+  --note-pink: #4A2638;
+  --note-purple: #36294D;
+  --note-blue: #22324D;
+  --note-teal: #1F3D3D;
+  --note-green: #283D24;
+  --note-grey: #2E2E30;
+  --source-purple: #A98BE0;
+  --source-teal: #5FC1B5;
+  --source-pink: #E57AA6;
+  --source-yellow: #D9C25A;
+  --syntax-keyword: #A98BE0;
+  --syntax-string: #7FC483;
+  --syntax-number: #E8904A;
+  --syntax-function: #7AA2EA;
+  --scrim: rgba(0,0,0,.6);
+  --shadow-overlay: 0 12px 32px rgba(0,0,0,.55);
+  --source-blue: var(--role-blue);
+  --source-orange: var(--role-amber);
+  --source-green: var(--role-green);
+  --source-grey: var(--role-grey);
+  --syntax-comment: var(--text-muted);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --ink: #F3F1ED;
+  --surface: #FFFFFF;
+  --raised: #E7E4DE;
+  --line: #D2CEC6;
+  --text: #1C1B19;
+  --text-secondary: #4F4C47;
+  --text-muted: #6A6761;
+  --disabled: #B3AFA8;
+  --amber: #946410;
+  --army-green: #D9DEC9;
+  --navy: #D8DEEA;
+  --role-red: #B3362F;
+  --role-red-fill: #F8E1DF;
+  --role-amber: #9A5410;
+  --role-amber-fill: #F7E6D2;
+  --role-blue: #2C5FB0;
+  --role-blue-fill: #DEE6F5;
+  --role-green: #2E7533;
+  --role-green-fill: #DDEEDC;
+  --role-grey: #6A6761;
+  --role-grey-fill: #ECEAE6;
+  --note-yellow: #FBF0B8;
+  --note-orange: #FCDDBF;
+  --note-pink: #F9D6E4;
+  --note-purple: #E5DAF5;
+  --note-blue: #D6E4F7;
+  --note-teal: #CDEDE8;
+  --note-green: #DCEFD0;
+  --note-grey: #E7E4DE;
+  --source-purple: #6B4BB0;
+  --source-teal: #1E7A70;
+  --source-pink: #A83A6A;
+  --source-yellow: #8A7300;
+  --syntax-keyword: #6B4BB0;
+  --syntax-string: #2E7533;
+  --syntax-number: #9A5410;
+  --syntax-function: #2C5FB0;
+  --scrim: rgba(28,27,25,.35);
+  --shadow-overlay: 0 12px 32px rgba(28,27,25,.16);
+  --source-blue: var(--role-blue);
+  --source-orange: var(--role-amber);
+  --source-green: var(--role-green);
+  --source-grey: var(--role-grey);
+  --syntax-comment: var(--text-muted);
+}
+
+:root, [data-theme="dark"] { --guide: #FF5C8A; --guide-ink: #0B0B0C; }
+[data-theme="light"] { --guide: #D81B60; --guide-ink: #FFFFFF; }
+:root {
+  --radius-lg: 16px; --radius-md: 10px; --radius-card: 8px; --radius-sm: 6px; --radius-pill: 999px;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
