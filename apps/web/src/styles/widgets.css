@@ -32,7 +32,7 @@
 
 /* Month */
 .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; min-height: 0; outline-offset: 2px; }
-.m-cell { border: 0; background: transparent; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; padding: 3px 0; cursor: pointer; color: var(--text); min-height: 28px; min-width: 0; overflow: hidden; }
+.m-cell { border: 0; background: transparent; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; padding: 2px 0; cursor: pointer; color: var(--text); min-height: 0; min-width: 0; overflow: hidden; }
 .m-cell:hover { background: var(--raised); }
 .m-cell.out { color: var(--text-muted); }
 .m-cell.today { background: var(--navy); }
@@ -165,7 +165,10 @@
   .matrix-2x2 { grid-template-columns: 1fr; }
   .app-header { padding: 10px 12px; }
 }
-.compact-ctrls { gap: 2px !important; flex-wrap: nowrap !important; }
+.compact-ctrls { gap: 2px !important; }
+.ctrls { min-width: 0; max-width: 100%; }
+.icon-btn.primary-icon { background: var(--text); color: var(--ink); }
+.icon-btn.primary-icon:hover:not(:disabled) { background: var(--text); opacity: .9; }
 .compact-ctrls .btn.small { padding: 0 8px; }
 
 /* Seconds (Clock, Timer, Stopwatch) in the accent colour, the same everywhere. */
@@ -185,3 +188,8 @@
 .seg .qtab-blue[aria-pressed="true"] { color: var(--role-blue); background: var(--role-blue-fill); box-shadow: inset 0 -2px 0 var(--role-blue); }
 .seg .qtab-amber[aria-pressed="true"] { color: var(--role-amber); background: var(--role-amber-fill); box-shadow: inset 0 -2px 0 var(--role-amber); }
 .seg .qtab-grey[aria-pressed="true"] { color: var(--role-grey); background: var(--role-grey-fill); box-shadow: inset 0 -2px 0 var(--role-grey); }
+
+/* Phone: sticky notes stack in one column and scroll with the page. */
+.notes-board.stacked { display: grid; gap: 8px; padding: 8px; align-content: start; }
+.note.stacked { position: relative; left: auto; top: auto; width: auto; height: auto; touch-action: auto; cursor: pointer; }
+.note.stacked .note-body { overflow: visible; }

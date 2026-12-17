@@ -11,7 +11,9 @@ import { cx, uid } from "../lib/util";
 const MIN_W = 120, MIN_H = 80;
 
 export function Notes() {
-  const { widget, width, height, fullscreen } = useWidget();
+  const { widget, width, height, fullscreen, mode } = useWidget();
+  // Phone: notes stack in one column (no free positions), so a swipe scrolls the page.
+  const stacked = mode === "phone" && !fullscreen;
   const all = useDoc("notes").notes;
   const notes = all.filter((n) => n.widgetId === widget.id);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -48,10 +50,10 @@ export function Notes() {
       <HeaderActions>
         <button className="icon-btn sm" aria-label="New note" title="New note" onClick={add}><Plus size={16} /></button>
       </HeaderActions>
-      <div ref={boardRef} className="notes-board scroll">
+      <div ref={boardRef} className={cx("notes-board scroll", stacked && "stacked")}>
         {notes.length === 0 && <EmptyState icon={<StickyNote size={24} />} title="No notes" help="Notes are Markdown. Drag them anywhere on this board." action={<button className="btn" onClick={add}><Plus size={14} />New note</button>} />}
-        {notes.map((n) => (
-          <NoteView key={n.id} note={n} editing={editingId === n.id} boardW={boardW} boardH={boardH}
+        {(stacked ? [...notes].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.y - b.y || a.x - b.x) : notes).map((n) => (
+          <NoteView key={n.id} note={n} stacked={stacked} editing={editingId === n.id} boardW={boardW} boardH={boardH}
             onEdit={() => { front(n.id); setEditingId(n.id); }} onDone={() => setEditingId((e) => (e === n.id ? null : e))}
             onFront={() => front(n.id)} patch={(p, touch) => patch(n.id, p, touch)} onDelete={() => remove(n)} />
         ))}
@@ -60,8 +62,8 @@ export function Notes() {
   );
 }
 
-function NoteView({ note, editing, boardW, boardH, onEdit, onDone, onFront, patch, onDelete }: {
-  note: Note; editing: boolean; boardW: number; boardH: number; onEdit: () => void; onDone: () => void; onFront: () => void;
+function NoteView({ note, stacked, editing, boardW, boardH, onEdit, onDone, onFront, patch, onDelete }: {
+  note: Note; stacked?: boolean; editing: boolean; boardW: number; boardH: number; onEdit: () => void; onDone: () => void; onFront: () => void;
   patch: (p: Partial<Note>, touch?: boolean) => void; onDelete: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -88,7 +90,7 @@ function NoteView({ note, editing, boardW, boardH, onEdit, onDone, onFront, patc
   const y = Math.max(0, Math.min(base.y, Math.max(0, boardH - Math.min(base.h, boardH) - 4)));
 
   const start = (kind: "move" | "resize") => (e: RPointerEvent) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || stacked) return;
     const t = e.target as HTMLElement;
     if (kind === "move" && (editing || t.closest("a, input, button, textarea"))) return;
     e.stopPropagation();
@@ -116,8 +118,10 @@ function NoteView({ note, editing, boardW, boardH, onEdit, onDone, onFront, patc
   };
 
   return (
-    <div ref={ref} className={cx("note", editing && "editing", note.pinned && "pinned")}
-      style={{ left: x, top: y, width: w, height: live ? live.h : h, zIndex: note.z + (note.pinned ? 100000 : 0) + (editing ? 200000 : 0), background: `var(--note-${note.color})` }}
+    <div ref={ref} className={cx("note", editing && "editing", note.pinned && "pinned", stacked && "stacked")}
+      style={stacked ? { background: `var(--note-${note.color})`, minHeight: editing ? 200 : 80 }
+        : { left: x, top: y, width: w, height: live ? live.h : h, zIndex: note.z + (note.pinned ? 100000 : 0) + (editing ? 200000 : 0), background: `var(--note-${note.color})` }}
+      onClick={stacked && !editing ? (e) => { if (!(e.target as HTMLElement).closest("a, input, button")) onEdit(); } : undefined}
       onPointerDown={start("move")} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
       {note.pinned && !editing && <Pin size={12} className="note-pin" aria-label="Pinned" />}
       {editing ? (
@@ -153,7 +157,7 @@ function NoteView({ note, editing, boardW, boardH, onEdit, onDone, onFront, patc
           {note.body.trim() ? <Markdown text={note.body} onToggleTask={(i) => patch({ body: toggleTaskInSource(note.body, i) })} /> : <span className="muted">Empty note</span>}
         </div>
       )}
-      {!editing && <div className="note-grip" aria-hidden onPointerDown={start("resize")} />}
+      {!editing && !stacked && <div className="note-grip" aria-hidden onPointerDown={start("resize")} />}
     </div>
   );
 }

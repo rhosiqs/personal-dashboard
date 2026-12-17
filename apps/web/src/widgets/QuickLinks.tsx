@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from "react";
-import { sourceColors, type QuickLink, type QuickLinks as QL, type SourceColor } from "@pd/shared";
+import { ownedBy, ownerId, sourceColors, type QuickLink, type QuickLinks as QL, type SourceColor } from "@pd/shared";
 import { Check, GripVertical, Link2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useWidget } from "../canvas/context";
 import { HeaderActions } from "../canvas/WidgetFrame";
@@ -18,17 +18,18 @@ function safeUrl(u: string) {
 }
 
 export function QuickLinks() {
-  const { width } = useWidget();
+  const { width, widget } = useWidget();
   const doc = useDoc("quicklinks");
+  const owner = ownerId(widget);
   const [editing, setEditing] = useState(false);
   const [edit, setEdit] = useState<{ group: string; link?: QuickLink } | null>(null);
   const [drag, setDrag] = useState<DragRef>(null);
   const [delGroup, setDelGroup] = useState<string | null>(null);
-  const groups = [...doc.groups].sort((a, b) => a.order - b.order);
+  const groups = doc.groups.filter((g) => ownedBy(g, widget)).sort((a, b) => a.order - b.order);
   const badgeOnly = width < 240;
 
   const upd = (fn: (d: QL) => void) => store.update("quicklinks", fn);
-  const addGroup = () => upd((d) => { d.groups.push({ id: uid(), name: "New group", order: d.groups.length, links: [] }); });
+  const addGroup = () => upd((d) => { d.groups.push({ id: uid(), ...(owner ? { widgetId: owner } : {}), name: "New group", order: d.groups.length, links: [] }); });
 
   const dropOn = (groupId: string, beforeLink?: string) => (e: DragEvent) => {
     e.preventDefault(); e.stopPropagation();

@@ -50,7 +50,7 @@ export function registerCalendarRoutes(app: FastifyInstance, store: Store, cal: 
       const settings = await store.update("settings", (d) => {
         const s = d.calendarSources.find((x) => x.id === id)!;
         if (label?.trim()) s.label = label.trim().slice(0, 80);
-        if (color) s.color = color as CalendarColor;
+        if (color) s.color = CalendarColor.parse(color);
         if (typeof enabled === "boolean") s.enabled = enabled;
       });
       cal.clear();

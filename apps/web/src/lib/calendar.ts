@@ -105,6 +105,7 @@ export function sourceColorVar(id: string) {
   const i = list.findIndex((s) => s.id === id);
   if (i < 0) return "var(--role-grey)";
   const c = list[i].color;
+  if (c.startsWith("#")) return c;
   if (c !== "feed") return `var(--source-${c})`;
   return feedColors.get(id) ?? `var(--source-${autoPalette[i % autoPalette.length]})`;
 }

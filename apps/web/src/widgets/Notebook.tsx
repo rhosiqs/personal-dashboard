@@ -166,14 +166,18 @@ export function Notebook() {
   const [pos, setPos] = useState({ line: 1, col: 1 });
 
   const files = index.files;
-  const open = index.openTabs.filter((id) => files.some((f) => f.id === id));
-  const active = index.activeTab && open.includes(index.activeTab) ? index.activeTab : open[0];
+  // Files are shared by every Notebook widget; each extra Notebook keeps its own open tabs in its config.
+  const primary = widget.id === widget.type;
+  const tabs = primary ? { openTabs: index.openTabs, activeTab: index.activeTab } : { openTabs: cfg<string[]>(widget, "openTabs", []), activeTab: cfg<string | undefined>(widget, "activeTab", undefined) };
+  const open = tabs.openTabs.filter((id) => files.some((f) => f.id === id));
+  const active = tabs.activeTab && open.includes(tabs.activeTab) ? tabs.activeTab : open[0];
   const meta = files.find((f) => f.id === active);
   const buf = active ? bufs.get(active) : undefined;
 
   useEffect(() => { if (active) void loadFile(active); }, [active]);
 
   const saveTabs = (openTabs: string[], activeTab?: string) => {
+    if (!primary) { setConfig({ openTabs, activeTab: activeTab ?? null }); return; }
     store.set("notebook", { ...store.get("notebook"), openTabs, activeTab });
     void store.track(api<{ index: NotebookIndex }>("PUT", "/api/notebook/tabs", { openTabs, activeTab })).then((r) => store.set("notebook", r.index)).catch(() => undefined);
   };

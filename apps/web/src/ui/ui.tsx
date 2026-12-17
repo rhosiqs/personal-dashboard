@@ -128,10 +128,10 @@ export function EmptyState({ icon, title, help, action }: { icon?: ReactNode; ti
   return (
     <div className="w-empty">
       <div>
-        {icon && <div style={{ color: "var(--text-muted)", marginBottom: 6 }}>{icon}</div>}
+        {icon && <div className="we-icon" style={{ color: "var(--text-muted)", marginBottom: 6 }}>{icon}</div>}
         <strong>{title}</strong>
-        {help && <div className="caption" style={{ marginTop: 2 }}>{help}</div>}
-        {action && <div style={{ marginTop: 10 }}>{action}</div>}
+        {help && <div className="caption we-help" style={{ marginTop: 2 }}>{help}</div>}
+        {action && <div className="we-action" style={{ marginTop: 10 }}>{action}</div>}
       </div>
     </div>
   );

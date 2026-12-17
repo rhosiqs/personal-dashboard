@@ -137,7 +137,10 @@ input[type="checkbox"] { accent-color: var(--amber); width: 15px; height: 15px; 
 .w-head .w-icon { color: var(--text-muted); flex: none; }
 .w-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .w-pad { padding: 0 12px 12px; }
-.w-empty { display: grid; place-items: center; text-align: center; gap: 6px; padding: 16px; color: var(--text-secondary); flex: 1; }
+.w-empty { display: grid; place-items: center; text-align: center; gap: 6px; padding: 16px; color: var(--text-secondary); flex: 1; min-height: 0; overflow: hidden; container-type: size; }
+/* Short widgets (or large text): drop the icon, then the help line, so the action button always fits. */
+@container (max-height: 170px) { .w-empty .we-icon { display: none; } .w-empty > div { padding: 0; } }
+@container (max-height: 110px) { .w-empty .we-help { display: none; } .w-empty .we-action { margin-top: 4px !important; } }
 .w-empty strong { color: var(--text); font-weight: 600; }
 .readout { position: absolute; z-index: 1200; background: var(--guide); color: var(--guide-ink); font: 500 11px/16px var(--font-mono); padding: 2px 6px; border-radius: 4px; pointer-events: none; white-space: nowrap; }
 .readout.overlap { background: var(--role-red); }
@@ -212,3 +215,7 @@ html.page-fs { background: var(--ink); }
 .drop-ghost { position: absolute; z-index: 899; border: 2px dashed var(--amber); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--amber) 10%, transparent); pointer-events: none; }
 .widget.dragging { z-index: 900 !important; }
 @media (pointer: coarse) { .app-header { padding: 2px 12px; } .app-header .icon-btn { width: 40px; height: 36px; } .app-header .btn.small { height: 32px; } }
+
+/* Touch and phone: a swipe inside a widget that cannot scroll further moves the page (no scroll trap). */
+@media (pointer: coarse) { .scroll { overscroll-behavior: auto; } }
+.board.phone .scroll { overscroll-behavior: auto; }

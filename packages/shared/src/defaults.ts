@@ -17,6 +17,7 @@ export const minSizes: Record<WidgetType, { w: number; h: number }> = {
   timer: { w: 160, h: 140 },
   stopwatch: { w: 160, h: 140 },
   notebook: { w: 400, h: 300 },
+  worldclock: { w: 200, h: 140 },
 };
 
 export const widgetTitles: Record<WidgetType, string> = {
@@ -31,6 +32,7 @@ export const widgetTitles: Record<WidgetType, string> = {
   timer: "Timer",
   stopwatch: "Stopwatch",
   notebook: "Notebook",
+  worldclock: "World clock",
 };
 
 export function defaultWidgetConfig(type: WidgetType): Record<string, unknown> {
@@ -42,6 +44,7 @@ export function defaultWidgetConfig(type: WidgetType): Record<string, unknown> {
     case "journal": return { filter: "all" };
     case "timer": return { presets: [5, 15, 25, 50] };
     case "notebook": return { preview: "source", showFiles: true };
+    case "worldclock": return { zones: [{ tz: "America/New_York", label: "New York" }, { tz: "Europe/London", label: "London" }, { tz: "Asia/Tokyo", label: "Tokyo" }] };
     default: return {};
   }
 }
@@ -135,4 +138,13 @@ export function defaultDocs(timezone?: string): DocMap {
     timers: { schemaVersion: 1, rev: 0, timers: {}, stopwatches: {} },
     notebook: { schemaVersion: 1, rev: 0, files: [], openTabs: [] },
   };
+}
+
+/** Does an item with an optional widgetId belong to this widget? Items without one belong to the original instance (id === type). */
+export function ownedBy(item: { widgetId?: string }, widget: { id: string; type: string }) {
+  return (item.widgetId ?? widget.type) === widget.id;
+}
+/** The widgetId to store on a new item: none for the original instance, so older files and exports stay unchanged. */
+export function ownerId(widget: { id: string; type: string }) {
+  return widget.id === widget.type ? undefined : widget.id;
 }

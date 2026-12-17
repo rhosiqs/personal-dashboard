@@ -62,7 +62,8 @@ export function Board({ mode, editing, viewport }: { mode: Mode; editing: boolea
 export function makeActions(w: Widget, mode: Mode, toggleFullscreen: () => void): FrameActions {
   const key = layoutKey(mode);
   const upd = (fn: (l: Layout) => void) => store.update("layout", (l) => { fn(l); });
-  const isExtra = !["clock", "calendar", "month", "tasks", "quicklinks", "notes", "projects", "journal", "timer", "stopwatch", "notebook"].includes(w.id);
+  // Any widget type can be added any number of times; the originals (id === type) can only be hidden.
+  const isExtra = w.id !== w.type;
   return {
     hide: () => upd((l) => { l.widgets.find((x) => x.id === w.id)!.visible = false; }),
     toggleCollapse: () => upd((l) => { const x = l.widgets.find((y) => y.id === w.id)!; x.collapsed = !x.collapsed; }),
@@ -89,6 +90,9 @@ export function makeActions(w: Widget, mode: Mode, toggleFullscreen: () => void)
       });
       if (w.type === "timer" || w.type === "stopwatch") void store.track(fetch(`/api/timers/${encodeURIComponent(w.id)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "delete" }) }));
       if (w.type === "notes") store.update("notes", (d) => { d.notes = d.notes.filter((n) => n.widgetId !== w.id); });
+      if (w.type === "quicklinks") store.update("quicklinks", (d) => { d.groups = d.groups.filter((g) => g.widgetId !== w.id); });
+      if (w.type === "projects") store.update("projects", (d) => { d.projects = d.projects.filter((p) => p.widgetId !== w.id); });
+      if (w.type === "journal") store.update("journal", (d) => { d.entries = d.entries.filter((e) => e.widgetId !== w.id); });
     } : undefined,
   };
 }

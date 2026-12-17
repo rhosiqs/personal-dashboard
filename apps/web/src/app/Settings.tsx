@@ -12,6 +12,7 @@ import { store, useDoc } from "../lib/store";
 import { Confirm, Popover, Segmented, Switch } from "../ui/ui";
 import { cx } from "../lib/util";
 import { linkProps, navigate, useLocation } from "./router";
+import { PercentInput } from "../ui/PercentInput";
 import { quadrantRole } from "../widgets/Tasks";
 import { SaveIndicator } from "./Header";
 
@@ -86,11 +87,12 @@ function General() {
         <Segmented label="Theme" value={s.theme} onChange={(v) => setS((d) => { d.theme = v; })}
           options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
       </Row>
-      <Row label="Text size" help="Size of the text inside every widget. Each widget can adjust further in its own settings.">
-        <select className="select" style={{ width: 120 }} aria-label="Text size" value={String(s.display?.fontScale ?? 1)}
-          onChange={(e) => setS((d) => { d.display = { fontScale: clampFontScale(Number(e.target.value)) }; })}>
-          {[0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.75, 2].map((n) => <option key={n} value={String(n)}>{Math.round(n * 100)}%</option>)}
-        </select>
+      <Row label="Text size" help="Size of the text inside every widget, 75 to 200 %. Type a value or pick one. Each widget can adjust further in its own settings.">
+        <span className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+          <PercentInput label="Text size" value={s.display?.fontScale ?? 1} min={0.75} max={2} presets={[90, 100, 110, 125, 150, 175, 200]}
+            onChange={(v) => setS((d) => { d.display = { fontScale: clampFontScale(v) }; })} />
+          {[100, 110, 125, 150].map((p) => <button key={p} type="button" className="chip" aria-pressed={Math.round((s.display?.fontScale ?? 1) * 100) === p} onClick={() => setS((d) => { d.display = { fontScale: p / 100 }; })}>{p}%</button>)}
+        </span>
       </Row>
       <Row label="Clock format">
         <Segmented label="Clock format" value={s.clock.hour12 ? "12" : "24"} onChange={(v) => setS((d) => { d.clock.hour12 = v === "12"; })}
@@ -108,6 +110,24 @@ function General() {
 
 // ---- Calendar sources ---------------------------------------------------------
 
+function HexInput({ value, onChange }: { value: string; onChange: (c: CalendarColor) => void }) {
+  const [text, setText] = useState(value);
+  useEffect(() => { setText(value); }, [value]);
+  const norm = (t: string) => { const v = t.trim().replace(/^#?/, "#"); return /^#[0-9a-f]{3}$/i.test(v) ? "#" + v.slice(1).replace(/./g, (c) => c + c) : v; };
+  const ok = /^#[0-9a-f]{6}$/i.test(norm(text));
+  const commit = () => { if (text.trim() && ok) onChange(norm(text).toLowerCase() as CalendarColor); };
+  return (
+    <span className="row" style={{ gap: 4 }}>
+      <span className="swatch20" style={{ background: ok ? norm(text) : "transparent", border: "1px solid var(--line)" }} aria-hidden />
+      <input className="input mono" style={{ width: 96 }} placeholder="#1A73E8" aria-label="HEX colour" aria-invalid={!!text.trim() && !ok} value={text} maxLength={7}
+        onChange={(e) => { setText(e.target.value); const n = norm(e.target.value); if (/^#[0-9a-f]{6}$/i.test(n)) onChange(n.toLowerCase() as CalendarColor); }}
+        onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />
+      <input type="color" aria-label="Pick a colour" value={ok ? norm(text) : "#1a73e8"} style={{ width: 28, height: 28, padding: 0, border: 0, background: "transparent" }}
+        onChange={(e) => { setText(e.target.value); onChange(e.target.value.toLowerCase() as CalendarColor); }} />
+    </span>
+  );
+}
+
 function Swatches({ value, onChange, feed }: { value: CalendarColor; onChange: (c: CalendarColor) => void; feed?: string }) {
   return (
     <div className="row" style={{ flexWrap: "wrap", gap: 6 }} role="group" aria-label="Colour">
@@ -119,6 +139,7 @@ function Swatches({ value, onChange, feed }: { value: CalendarColor; onChange: (
           {value === c && <Check size={12} color="var(--ink)" />}
         </button>
       ))}
+      <HexInput value={value.startsWith("#") ? value : ""} onChange={onChange} />
     </div>
   );
 }

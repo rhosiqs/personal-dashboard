@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AlertCircle, Check, Expand, Loader2, Plus, Settings as SettingsIcon, Shrink } from "lucide-react";
 import { togglePageFullscreen, usePageFullscreen } from "./pageFullscreen";
-import { minSizes, widgetTitles, type Layout, type WidgetType } from "@pd/shared";
+import { defaultWidgetConfig, minSizes, widgetTitles, widgetTypes, type Layout, type WidgetType } from "@pd/shared";
 import { store, useDoc, useStore } from "../lib/store";
 import { ensureItems, nearestFreeSpot, type Mode } from "../canvas/layoutMath";
 import { Popover } from "../ui/ui";
@@ -60,11 +60,11 @@ function AddWidgetMenu({ onClose }: { onClose: () => void }) {
   });
   const addNew = (type: WidgetType) => store.update("layout", (l: Layout) => {
     const n = l.widgets.filter((w) => w.type === type).length + 1;
-    l.widgets.push({ id: `${type}-${uid(8)}`, type, title: `${widgetTitles[type]} ${n}`, visible: true, collapsed: false, config: type === "timer" ? { presets: [5, 15, 25, 50] } : {} });
+    l.widgets.push({ id: `${type}-${uid(8)}`, type, title: n > 1 ? `${widgetTitles[type]} ${n}` : widgetTitles[type], visible: true, collapsed: false, config: defaultWidgetConfig(type) });
     return ensureItems(l);
   });
   return (
-    <Popover onClose={onClose} style={{ right: 0, top: 36, width: 248 }} label="Add widget">
+    <Popover onClose={onClose} style={{ right: 0, top: 24, width: 260, maxHeight: "calc(100vh - 40px)", overflowY: "auto" }} label="Add widget">
       <div className="label" style={{ padding: "4px 10px" }}>Hidden widgets</div>
       {hidden.length === 0 ? (
         <div className="caption" style={{ padding: "4px 10px 8px" }}>All widgets are on the board. Hide one with its eye button to see it here.</div>
@@ -82,8 +82,8 @@ function AddWidgetMenu({ onClose }: { onClose: () => void }) {
       )}
       <div className="menu">
         <hr />
-        <div className="label" style={{ padding: "4px 10px" }}>Add another</div>
-        {(["timer", "stopwatch"] as WidgetType[]).map((t) => {
+        <div className="label" style={{ padding: "4px 10px" }}>Add a widget (any kind, as many as you like)</div>
+        {widgetTypes.map((t) => {
           const Icon = widgetIcon[t];
           return <button key={t} onClick={() => { addNew(t); onClose(); }}><Icon size={16} className="muted" aria-hidden />{widgetTitles[t]}</button>;
         })}

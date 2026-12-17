@@ -33,17 +33,18 @@ export type MatrixRule = z.infer<typeof MatrixRule>;
 
 export const FONT_SCALE_MIN = 0.75;
 export const FONT_SCALE_MAX = 2;
-/** Clamp a text-size multiplier to the allowed range, in 5 % steps. */
+/** Clamp a text-size multiplier to the allowed range, in 1 % steps. */
 export function clampFontScale(n: unknown, fallback = 1): number {
   const v = typeof n === "number" && Number.isFinite(n) ? n : fallback;
-  return Math.round(Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, v)) * 20) / 20;
+  return Math.round(Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, v)) * 100) / 100;
 }
 
 export const sourceColors = ["yellow", "orange", "pink", "purple", "blue", "teal", "green", "grey"] as const;
 export const SourceColor = z.enum(sourceColors);
 export type SourceColor = z.infer<typeof SourceColor>;
-/** A calendar source's colour: a palette colour, or "feed" = the colour the iCal feed itself declares. */
-export const CalendarColor = z.union([SourceColor, z.literal("feed")]);
+/** A calendar source's colour: a palette colour, a HEX code (#rrggbb), or "feed" = the colour the iCal feed itself declares. */
+export const HexColor = z.string().regex(/^#[0-9a-f]{6}$/i, "Use a HEX colour like #1A73E8").transform((v) => v.toLowerCase());
+export const CalendarColor = z.union([SourceColor, z.literal("feed"), HexColor]);
 export type CalendarColor = z.infer<typeof CalendarColor>;
 
 export const CalendarSource = z.object({
@@ -75,7 +76,7 @@ export type Settings = z.infer<typeof Settings>;
 
 export const widgetTypes = [
   "clock", "calendar", "month", "tasks", "quicklinks", "notes",
-  "projects", "journal", "timer", "stopwatch", "notebook",
+  "projects", "journal", "timer", "stopwatch", "notebook", "worldclock",
 ] as const;
 export const WidgetType = z.enum(widgetTypes);
 export type WidgetType = z.infer<typeof WidgetType>;
@@ -122,7 +123,8 @@ export const QuickLink = z.object({
 export const QuickLinks = z.object({
   ...revFields,
   groups: z.array(
-    z.object({ id: z.string().min(1), name: z.string().max(80), order: z.number(), links: z.array(QuickLink) }),
+    // widgetId: which Quick links widget owns the group (missing = the original "quicklinks" widget).
+    z.object({ id: z.string().min(1), widgetId: z.string().min(1).optional(), name: z.string().max(80), order: z.number(), links: z.array(QuickLink) }),
   ),
 });
 export type QuickLinks = z.infer<typeof QuickLinks>;
@@ -153,6 +155,8 @@ export const ProjectStatus = z.enum(projectStatuses);
 export type ProjectStatus = z.infer<typeof ProjectStatus>;
 export const Project = z.object({
   id: z.string().min(1),
+  /** Owning Project status widget (missing = the original "projects" widget). */
+  widgetId: z.string().min(1).optional(),
   name: z.string().max(200),
   description: z.string().max(20_000),
   status: ProjectStatus,
@@ -188,6 +192,8 @@ export type NotebookIndex = z.infer<typeof NotebookIndex>;
 
 export const JournalEntry = z.object({
   id: z.string().min(1),
+  /** Owning Journal widget (missing = the original "journal" widget). */
+  widgetId: z.string().min(1).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   title: z.string().max(300).optional(),
