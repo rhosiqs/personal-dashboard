@@ -11,7 +11,7 @@ All UI text is English. The prototype uses realistic mock data only.
 
 | Artboard | What it shows | Interactive |
 | --- | --- | --- |
-| Desktop · free layout · dark | The whole dashboard at 1440 px: header, all 10 widgets, edit mode, Add widget menu, event popover, task views, new task form, notebook tabs and preview, archived column | Yes: Edit layout toggle, hide and re-show widgets, Agenda / Day / Week, Matrix / By due date / By priority, Show completed today, New task, notebook tabs, Markdown preview, Archived expand, sticky note bring-to-front, full screen on every widget (Esc exits), drag to move and resize with smart guides in Edit layout, Notebook word wrap, Timer, Stopwatch with laps, Journal add / copy / download. Tweaks: `theme`, `offline`, `bp`, `demoGuides`, `fullscreen` |
+| Desktop · free layout · dark | The whole dashboard at 1440 px: header, all 11 widgets (Quick links hidden by default), edit mode, Add widget menu, event popover, task views, new task form, notebook tabs and preview, archived column | Yes: Edit layout toggle, hide and re-show widgets, Agenda / Day / Week, Matrix / By due date / By priority, Show completed today, New task, notebook tabs, Markdown preview, Archived expand, sticky note bring-to-front, full screen on every widget (Esc exits), drag to move and resize with smart guides in Edit layout, Notebook word wrap, Timer, Stopwatch with laps, Journal add / copy / download, Month calendar (prev / next / Today, click a day for its events). Tweaks: `theme`, `offline`, `bp`, `demoGuides`, `fullscreen` |
 | Edit layout · dragging Sticky notes | Desktop in Edit layout, frozen mid-drag: guide lines, 16 px gap labels with the equal-spacing mark, position and size readout | Yes |
 | Full screen · Notebook | Notebook filling the window, file list shown, long line wrapped | Yes |
 | Tablet · 6 columns · dark | Same component at 834 px with the `md` stacked layout | Yes |
@@ -212,12 +212,13 @@ Widgets never overlap: a drop that would overlap is refused (red outline and rea
 
 ### Default layouts
 
-**`lg`** (px at the 1440 reference, board 1392 wide; store x and w ÷ 1392). Sticky notes are the largest widget in the first screen; Calendar, Tasks and Project status were shrunk in round 3.
+**`lg`** (px at the 1440 reference, board 1392 wide; store x and w ÷ 1392). **Quick links is hidden by default** (round 4); Month takes its place, and Quick links comes back from Add widget into the first free spot, at its last saved size. Sticky notes are the largest widget in the first screen; Calendar, Tasks and Project status were shrunk in round 3.
 
 | Widget | x | y | w | h |
 | --- | --- | --- | --- | --- |
 | Clock | 0 | 0 | 320 | 216 |
-| Quick links | 0 | 232 | 320 | 304 |
+| Month | 0 | 232 | 320 | 304 |
+| Quick links | hidden | | 320 | 304 |
 | Sticky notes | 336 | 0 | 640 | 536 |
 | Calendar | 992 | 0 | 400 | 536 |
 | Notebook | 0 | 552 | 760 | 480 |
@@ -233,7 +234,8 @@ Columns line up on purpose: Notebook and the Journal + Timer column both end at 
 
 | Order | `md` | `sm` |
 | --- | --- | --- |
-| 1 | Clock, half, auto · Quick links, half, auto | Clock, auto |
+| 1 | Clock, half, auto · Month, half, auto | Clock, auto |
+| 1b | (Quick links, hidden) | Month, auto · (Quick links, hidden) |
 | 2 | Sticky notes, 424 | Sticky notes, 492 |
 | 3 | Calendar, 424 | Calendar, 408 |
 | 4 | Timer, half, auto · Stopwatch, half, auto | Timer, auto |
@@ -254,6 +256,7 @@ Sticky notes stay in the first screen at every breakpoint (no scrolling on a 144
 
 | Widget | min w × h (px) | Below a threshold |
 | --- | --- | --- |
+| Month | 240 × 240 | Day cells keep 28 px minimum; below w 280 the weekday header shows one letter |
 | Clock | 240 × 176 | Below w 300: time 40, seconds 20, date short ("Thu 17 Dec"), drops "Next" |
 | Quick links | 240 × 176 | Below w 240: badge grid, title in `title` attribute and accessible name |
 | Sticky notes | 320 × 256 | Board keeps note positions; notes past the edge are clamped into view on render, not moved in data |
@@ -302,6 +305,17 @@ Sticky notes stay in the first screen at every breakpoint (no scrolling on a 144
 ### Clock
 
 Hours and minutes in the `clock` style (56/60 mono 500). **Seconds are half size** (28 px, `text-secondary`, baseline-aligned) so they never compete with the minutes; full date in `text-secondary`; "NOW" `label` in `amber`, event title, "until 15:00" in mono; 4 px progress bar (`raised` track, `amber` fill, `role="progressbar"`); "Next: Seminar in 1 h 34 min" in `caption`. No events left: "No more events today" in `text-muted`.
+
+### Month (*new*, round 4)
+
+A month grid next to the agenda-style Calendar. Same iCal sources and cache as Calendar; no separate data.
+
+- Top row: "December 2026" (mono 13 600), Today button, previous / next month.
+- Grid: Monday first (weekday `label`s), 5 or 6 week rows filling the widget height. Day number mono 12; days outside the month in `text-muted`. **Today** = `navy` fill. **Selected day** = 2 px `amber` outline (only one, defaults to today). Under each number up to 3 dots (4 px) in the source colours of that day's events.
+- Bottom line: "Today  3 events · Final exam week, Lab meeting, …" for the selected day, ellipsis.
+- Click a day: selects it and opens a popover inside the widget with that day's events (mono time, title, source dot and name), "No events." when empty; Esc or × closes. The event rows open the same read-only event detail as Calendar.
+- Keyboard: `role="grid"`, arrow keys move the selected day, Enter opens the popover, PageUp / PageDown change month, Home jumps to today.
+- Full screen: cells grow and list event titles (up to 3, then "+2 more") instead of dots.
 
 ### Calendar
 
@@ -376,14 +390,14 @@ Idea: plot RIN against extraction date…
 - 4 px progress bar, elapsed share, `amber` fill.
 - Presets 5 m / 15 m / 25 m (chips, selected `aria-pressed`), click the digits to type a custom time, reset (`undo` icon), primary Start / Pause.
 - **Done**: the body fills `amber` with `ink` text, status "TIME'S UP", button "Restart"; a short chime plays once (setting: Sound on/off), a browser notification is sent if permission was granted, and a toast "Timer done: 25 min" appears even when the widget is off screen. Stays in this state until Restart or reset.
-- **Running state lives on the server** (`end_at` timestamp, or `remaining_ms` when paused), so a refresh or a second device shows the same countdown and the alert still fires on the open device.
+- **Running state lives on the server** (decided): `end_at` timestamp, or `remaining_ms` when paused, so a refresh or a second device shows the same countdown and the alert still fires on the open device.
 
 ### Stopwatch (*new*)
 
 - Elapsed `hh:mm:ss` in mono 34 with **tenths smaller** (18, `text-secondary`); 120/60 in full screen.
 - Lap list under it, newest first: "Lap 2 · 04:51.7 (split) · 00:10:04.1 (total)", mono 11.
 - Lap (enabled only while running), reset, primary Start / Pause.
-- Server-side state like Timer (`started_at`, `accumulated_ms`, `laps[]`), so it keeps counting across refreshes.
+- Server-side state like Timer (decided): `started_at`, `accumulated_ms`, `laps[]`, so it keeps counting across refreshes and devices.
 
 ### Markdown
 
@@ -454,5 +468,5 @@ Tablets and phones are too narrow for free placement to stay usable, and touch d
 ## 8. Open points
 
 1. The Quick links badge uses the `note-*` fills as optional link colours, so a link colour is one of the same 8 names. The spec allows any colour; restricting to 8 keeps contrast safe.
-2. **SPEC changes needed before the build** (round 3). SPEC §2.1 and §3 still describe react-grid-layout and grid-unit layouts. They need: `layouts.lg` as `{x, y, w, h}` with x/w as fractions and y/h in px; `layouts.md` / `layouts.sm` as `{order, h, half}`; three new widget types (`journal`, `timer`, `stopwatch`) with their data (`data/journal/*.md`, timer and stopwatch state in `widgets.json`); `notebook.wrap` in settings. the spec doc is the place to change it; this file only shows how it looks.
-3. Timer and Stopwatch keep state on the server (suggested, not decided by the owner). The alternative is browser-only state that resets on refresh; it is simpler but loses a running timer when the tab reloads.
+2. **SPEC changes needed before the build** (round 3). SPEC §2.1 and §3 still describe react-grid-layout and grid-unit layouts. They need: `layouts.lg` as `{x, y, w, h}` with x/w as fractions and y/h in px; `layouts.md` / `layouts.sm` as `{order, h, half}`; four new widget types (`month`, `journal`, `timer`, `stopwatch`), Quick links hidden in the default layout, with their data (`data/journal/*.md`, timer and stopwatch state in `widgets.json`); `notebook.wrap` in settings. the spec doc is the place to change it; this file only shows how it looks.
+3. **Decided in round 4: everything is stored on the server**, Timer and Stopwatch state included. No widget keeps state only in the browser; `localStorage` may cache for speed but the server copy wins. View-only state (full screen, open popovers, Month's selected day and visible month) is the only exception.
