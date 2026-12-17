@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { expand, parseFeed, sortAndStrip } from "../src/calendar/ical.js";
+import { expand, feedColor, parseFeed, sortAndStrip } from "../src/calendar/ical.js";
 import { maskUrl } from "../src/calendar/service.js";
 import { makeApp } from "./helpers.js";
 
@@ -78,5 +78,35 @@ describe("calendar API", () => {
     expect(r.errors).toEqual([{ sourceId: expect.any(String), label: "Club", message: "404" }]);
     const big = await app.inject({ url: "/api/calendar/events?from=2026-01-01T00:00:00Z&to=2026-06-01T00:00:00Z" });
     expect(big.statusCode).toBe(400);
+  });
+});
+
+describe("feed colour", () => {
+  const cal = (line: string) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${line}\r\nBEGIN:VEVENT\r\nUID:a\r\nCOLOR:red\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+  it("reads the calendar-level colour only, made safe for CSS", () => {
+    expect(feedColor(cal("X-APPLE-CALENDAR-COLOR:#1BADF8FF"))).toBe("#1badf8");
+    expect(feedColor(cal("X-APPLE-CALENDAR-COLOR:#F64"))).toBe("#ff6644");
+    expect(feedColor(cal("COLOR:turquoise"))).toBe("turquoise");
+    expect(feedColor(cal("X-WR-CALNAME:Work"))).toBeUndefined(); // event-level COLOR is ignored
+    expect(feedColor(cal("COLOR:red;}body{x"))).toBeUndefined();
+    expect(feedColor(cal("X-APPLE-CALENDAR-COLOR:url(x)"))).toBeUndefined();
+    expect(parseFeed(fx("personal.ics")).color).toBeUndefined();
+  });
+
+  it("new sources follow the feed colour by default and the events response carries it", async () => {
+    const text = fx("personal.ics").replace("BEGIN:VEVENT", "X-APPLE-CALENDAR-COLOR:#34AADC\r\nBEGIN:VEVENT");
+    const fetchImpl = (async () => new Response(text, { status: 200 })) as unknown as typeof fetch;
+    const { app } = await makeApp({ fetchImpl });
+    const add = await app.inject({ method: "POST", url: "/api/calendar/sources", payload: { label: "Home", url: "https://example.com/a.ics" } });
+    expect(add.statusCode).toBe(200);
+    const src = add.json().settings.calendarSources[0];
+    expect(src.color).toBe("feed");
+    const r = (await app.inject({ url: "/api/calendar/events?from=2026-12-01T00:00:00Z&to=2026-12-31T00:00:00Z" })).json();
+    expect(r.feedColors).toEqual({ [src.id]: "#34aadc" });
+    const st = (await app.inject({ url: "/api/calendar/sources" })).json();
+    expect(st[0].feedColor).toBe("#34aadc");
+    const put = await app.inject({ method: "PUT", url: `/api/calendar/sources/${src.id}`, payload: { color: "green" } });
+    expect(put.json().settings.calendarSources[0].color).toBe("green");
+    expect((await app.inject({ method: "PUT", url: `/api/calendar/sources/${src.id}`, payload: { color: "#fff" } })).statusCode).toBe(400);
   });
 });

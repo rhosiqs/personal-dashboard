@@ -97,6 +97,7 @@ export function defaultSettings(timezone = "Asia/Taipei"): Settings {
     rev: 0,
     timezone,
     theme: "system",
+    display: { fontScale: 1 },
     clock: { hour12: false, showSeconds: true },
     calendarSources: [],
     tasks: { matrix: structuredClone(defaultMatrix), inboxWithPriorityJoinsMatrix: true, defaultView: "matrix" },

@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import type { CalendarEvent, CalendarEventsResponse } from "@pd/shared";
+import type { CalendarEvent, CalendarEventsResponse, SourceColor } from "@pd/shared";
 import { api } from "./api";
 import { store, useDoc } from "./store";
 import { addDaysToKey, dateKeyInZone, keyToDate, weekdayIndex } from "./time";
@@ -10,6 +10,11 @@ const listeners = new Set<() => void>();
 let ver = 0;
 const emit = () => { ver++; listeners.forEach((l) => l()); };
 const TTL = 10 * 60_000;
+/** Colours the feeds declare for themselves, by source id (filled from event and source-status responses). */
+const feedColors = new Map<string, string>();
+export function noteFeedColors(map: Record<string, string | undefined> | undefined) {
+  for (const [id, c] of Object.entries(map ?? {})) if (c) feedColors.set(id, c);
+}
 
 function load(from: string, to: string, force = false) {
   const key = `${from}|${to}`;
@@ -18,7 +23,7 @@ function load(from: string, to: string, force = false) {
   if (!force && e && Date.now() - e.at < TTL) return Promise.resolve();
   const entry: Entry = { ...(e ?? { at: 0 }), loading: true };
   entry.promise = api<CalendarEventsResponse>("GET", `/api/calendar/events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)
-    .then((data) => { cache.set(key, { data, loading: false, at: Date.now() }); })
+    .then((data) => { noteFeedColors(data.feedColors); cache.set(key, { data, loading: false, at: Date.now() }); })
     .catch((err: Error) => { cache.set(key, { ...entry, loading: false, error: err.message, at: Date.now(), promise: undefined }); })
     .finally(() => emit());
   cache.set(key, entry);
@@ -93,9 +98,19 @@ export function useEventsFor(fromKey: string, toKey: string, enabled = true) {
 export function sourceOf(id: string) {
   return store.get("settings").calendarSources.find((s) => s.id === id);
 }
+/** Fallback when a feed declares no colour: a palette colour by the source's position, so sources still differ. */
+const autoPalette: SourceColor[] = ["blue", "purple", "teal", "orange", "pink", "green", "yellow"];
 export function sourceColorVar(id: string) {
-  const s = sourceOf(id);
-  return s ? `var(--source-${s.color})` : "var(--role-grey)";
+  const list = store.get("settings").calendarSources;
+  const i = list.findIndex((s) => s.id === id);
+  if (i < 0) return "var(--role-grey)";
+  const c = list[i].color;
+  if (c !== "feed") return `var(--source-${c})`;
+  return feedColors.get(id) ?? `var(--source-${autoPalette[i % autoPalette.length]})`;
+}
+/** True when the source follows its feed but the feed declared no colour (or has not been fetched yet). */
+export function feedColorMissing(id: string) {
+  return !feedColors.has(id);
 }
 export function sortEvents(list: CalendarEvent[], tz: string) {
   return [...list].sort((a, b) => (a.allDay === b.allDay ? eventStartMs(a, tz) - eventStartMs(b, tz) : a.allDay ? -1 : 1));

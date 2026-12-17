@@ -31,14 +31,25 @@ export const MatrixRule = z.object({
 });
 export type MatrixRule = z.infer<typeof MatrixRule>;
 
+export const FONT_SCALE_MIN = 0.75;
+export const FONT_SCALE_MAX = 2;
+/** Clamp a text-size multiplier to the allowed range, in 5 % steps. */
+export function clampFontScale(n: unknown, fallback = 1): number {
+  const v = typeof n === "number" && Number.isFinite(n) ? n : fallback;
+  return Math.round(Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, v)) * 20) / 20;
+}
+
 export const sourceColors = ["yellow", "orange", "pink", "purple", "blue", "teal", "green", "grey"] as const;
 export const SourceColor = z.enum(sourceColors);
 export type SourceColor = z.infer<typeof SourceColor>;
+/** A calendar source's colour: a palette colour, or "feed" = the colour the iCal feed itself declares. */
+export const CalendarColor = z.union([SourceColor, z.literal("feed")]);
+export type CalendarColor = z.infer<typeof CalendarColor>;
 
 export const CalendarSource = z.object({
   id: z.string().min(1),
   label: z.string().min(1).max(80),
-  color: SourceColor,
+  color: CalendarColor,
   enabled: z.boolean(),
 });
 export type CalendarSource = z.infer<typeof CalendarSource>;
@@ -47,6 +58,8 @@ export const Settings = z.object({
   ...revFields,
   timezone: z.string().min(1),
   theme: z.enum(["system", "light", "dark"]),
+  /** Text size of every widget's content, as a multiplier (1 = 100%). Older files without it get 1. */
+  display: z.object({ fontScale: z.number().min(FONT_SCALE_MIN).max(FONT_SCALE_MAX) }).default({ fontScale: 1 }),
   clock: z.object({ hour12: z.boolean(), showSeconds: z.boolean() }),
   calendarSources: z.array(CalendarSource),
   tasks: z.object({

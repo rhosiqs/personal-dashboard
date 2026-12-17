@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import type { CalendarEventsResponse, SourceColor } from "@pd/shared";
+import type { CalendarColor, CalendarEventsResponse } from "@pd/shared";
 import type { Store } from "../store/store.js";
 import { expand, parseFeed, sortAndStrip, type ParsedFeed } from "./ical.js";
 
@@ -70,7 +70,7 @@ export class CalendarService {
   async events(from: Date, to: Date): Promise<CalendarEventsResponse> {
     const settings = this.store.get("settings");
     const urls = this.store.getSecrets().icalUrls;
-    const out: CalendarEventsResponse = { events: [], errors: [] };
+    const out: CalendarEventsResponse = { events: [], errors: [], feedColors: {} };
     await Promise.all(
       settings.calendarSources.filter((s) => s.enabled).map(async (src) => {
         const url = urls[src.id];
@@ -78,6 +78,7 @@ export class CalendarService {
         try {
           const feed = await this.getFeed(src.id, url);
           out.events.push(...expand(feed, src.id, from, to, settings.timezone));
+          if (feed.color) out.feedColors![src.id] = feed.color;
         } catch (e) {
           out.errors.push({ sourceId: src.id, label: src.label, message: (e as Error).message });
         }
@@ -99,7 +100,12 @@ export class CalendarService {
     }
   }
 
-  async addSource(label: string, color: SourceColor, url: string) {
+  /** The colour a source's feed declares, from the last fetch (no network). */
+  cachedFeedColor(sourceId: string) {
+    return this.cache.get(sourceId)?.feed?.color;
+  }
+
+  async addSource(label: string, color: CalendarColor, url: string) {
     const id = nanoid(10);
     await this.store.updateSecrets((s) => { s.icalUrls[id] = url; });
     return this.store.update("settings", (d) => { d.calendarSources.push({ id, label, color, enabled: true }); });
@@ -107,10 +113,8 @@ export class CalendarService {
 
   async seed(seed: { label: string; url: string }[]) {
     if (!seed.length || this.store.get("settings").calendarSources.length) return;
-    const colors: SourceColor[] = ["blue", "purple", "teal", "orange", "pink", "green", "yellow", "grey"];
-    let i = 0;
     for (const s of seed) {
-      try { await this.addSource(s.label, colors[i++ % colors.length], normaliseUrl(s.url)); } catch { /* skip bad seed */ }
+      try { await this.addSource(s.label, "feed", normaliseUrl(s.url)); } catch { /* skip bad seed */ }
     }
   }
 }

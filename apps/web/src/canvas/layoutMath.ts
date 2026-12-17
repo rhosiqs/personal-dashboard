@@ -215,6 +215,46 @@ export function fitInPlace(drop: Box, others: Box[], ref: number, min: { w: numb
 }
 
 /**
+ * Drop with pushing (push first, shrink only if pushing cannot make room). The dropped widget stays where
+ * it was dropped at its full size; every widget it lands on moves out of the way along the shortest way out
+ * (right, left, down or up), and pushes what it then hits the same way, keeping 16 px gaps. Null when a push
+ * would cross the left, right or top edge.
+ */
+export function pushDrop<T extends Box & { i: string }>(items: T[], id: string, drop: Box, ref: number): T[] | null {
+  const pos = new Map(items.map((it) => [it.i, { ...it }]));
+  const me = pos.get(id);
+  if (!me) return null;
+  Object.assign(me, drop);
+  if (me.x < MARGIN - 0.5 || me.x + me.w > ref - MARGIN + 0.5 || me.y < MARGIN - 0.5) return null;
+  const sideOf = new Map<string, Side>();
+  const queue = [id];
+  for (let guard = 0; queue.length && guard < 5000; guard++) {
+    const aid = queue.shift()!;
+    const a = pos.get(aid)!;
+    for (const o of pos.values()) {
+      if (o.i === aid || o.i === id || !overlaps(a, o)) continue;
+      let opts: { side: Side; to: number; shift: number }[] = [
+        { side: "down", to: a.y + a.h + GAP, shift: a.y + a.h + GAP - o.y },
+        { side: "right", to: a.x + a.w + GAP, shift: a.x + a.w + GAP - o.x },
+        { side: "left", to: a.x - GAP - o.w, shift: o.x + o.w + GAP - a.x },
+        { side: "up", to: a.y - GAP - o.h, shift: o.y + o.h + GAP - a.y },
+      ];
+      if (aid !== id) opts = opts.filter((p) => p.side === sideOf.get(aid));
+      opts = opts.filter((p) => (p.side === "right" ? p.to + o.w <= ref - MARGIN + 0.5 : p.side === "left" || p.side === "up" ? p.to >= MARGIN - 0.5 : true));
+      if (!opts.length) return null;
+      const pick = opts.reduce((b, c) => (c.shift < b.shift - 0.5 ? c : b));
+      if (pick.side === "right" || pick.side === "left") o.x = pick.to; else o.y = pick.to;
+      sideOf.set(o.i, pick.side);
+      queue.push(o.i);
+    }
+  }
+  const out = items.map((it) => pos.get(it.i)!);
+  for (const b of out) if (b.x < MARGIN - 0.5 || b.x + b.w > ref - MARGIN + 0.5 || b.y < MARGIN - 0.5) return null;
+  for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) if (overlaps(out[i], out[j])) return null;
+  return out;
+}
+
+/**
  * Last resort for a drop: the widget lands where it was dropped (below anything that starts above it there),
  * and the widgets it lands on move down, with the ones under them.
  */

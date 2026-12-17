@@ -15,8 +15,10 @@ export type CalendarEvent = {
 export type CalendarEventsResponse = {
   events: CalendarEvent[];
   errors: { sourceId: string; label: string; message: string }[];
+  /** Colour each feed declares for itself (COLOR / X-APPLE-CALENDAR-COLOR), when it declares one. */
+  feedColors?: Record<string, string>;
 };
-export type CalendarSourceStatus = { id: string; urlMasked: string; hasUrl: boolean };
+export type CalendarSourceStatus = { id: string; urlMasked: string; hasUrl: boolean; feedColor?: string };
 
 export type TTProject = { id: string; name: string; color?: string; isInbox: boolean; closed?: boolean };
 export type TTTask = {

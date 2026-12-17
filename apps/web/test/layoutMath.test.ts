@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultLayout, minSizes, type LayoutItem, type WidgetType } from "@pd/shared";
-import { fitResize, nearestFreeSpot, normalizeItems, overlaps, renderRects, scaleFor, pushResize, fitInPlace } from "../src/canvas/layoutMath";
+import { fitResize, nearestFreeSpot, normalizeItems, overlaps, renderRects, scaleFor, pushResize, fitInPlace, pushDrop } from "../src/canvas/layoutMath";
 
 const typeOf = (id: string) => id as WidgetType;
 const visible = () => {
@@ -141,5 +141,31 @@ describe("fitInPlace", () => {
   it("gives up when the space is smaller than the minimum", () => {
     const others = [{ x: 24, y: 24, w: 700, h: 300 }, { x: 900, y: 24, w: 900, h: 300 }];
     expect(fitInPlace({ x: 700, y: 24, w: 400, h: 200 }, others, 1920, { w: 280, h: 100 })).toBeNull();
+  });
+});
+
+describe("pushDrop", () => {
+  it("pushes the widgets a drop lands on out of the way, the shortest way, cascading", () => {
+    const items = [
+      { i: "a", x: 24, y: 24, w: 400, h: 200, z: 1 },
+      { i: "b", x: 24, y: 240, w: 400, h: 200, z: 1 },   // below a
+      { i: "m", x: 1000, y: 24, w: 400, h: 300, z: 1 },  // the one being dropped
+    ];
+    const out = pushDrop(items, "m", { x: 24, y: 180, w: 400, h: 100 }, 1920)!;
+    const g = (i: string) => out.find((x) => x.i === i)!;
+    expect(g("m")).toMatchObject({ x: 24, y: 180, w: 400, h: 100 });
+    // a cannot go up (top margin) or left (left margin); down (272 px) is shorter than right (416 px).
+    expect(g("a")).toMatchObject({ x: 24, y: 296 });
+    expect(g("b").y).toBe(512); // pushed on down by a, 16 px below it
+  });
+  it("never pushes past the left, right or top edge", () => {
+    const items = [
+      { i: "a", x: 24, y: 24, w: 600, h: 300, z: 1 },
+      { i: "c", x: 1296, y: 24, w: 600, h: 300, z: 1 },
+      { i: "m", x: 24, y: 900, w: 700, h: 200, z: 1 },
+    ];
+    const out = pushDrop(items, "m", { x: 600, y: 100, w: 700, h: 200 }, 1920)!;
+    for (const b of out) { expect(b.x).toBeGreaterThanOrEqual(24); expect(b.x + b.w).toBeLessThanOrEqual(1896); expect(b.y).toBeGreaterThanOrEqual(24); }
+    for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) expect(overlaps(out[i], out[j])).toBe(false);
   });
 });

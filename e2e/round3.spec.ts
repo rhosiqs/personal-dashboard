@@ -67,7 +67,7 @@ test("a small widget's settings open outside it, fully visible", async ({ page }
   await expect(pop.getByRole("button", { name: "Hide widget" })).toBeInViewport();
 });
 
-test("a widget can be dropped into free space next to a slightly wider neighbour", async ({ page }) => {
+test("a widget dropped next to a slightly wider neighbour lands there and pushes what it hits", async ({ page }) => {
   await putLayout(page, (l) => {
     const d = l.layouts.desktop;
     Object.assign(d.find((i) => i.i === "clock")!, { w: 420 });             // a little wider than its column
@@ -87,9 +87,14 @@ test("a widget can be dropped into free space next to a slightly wider neighbour
   await page.waitForTimeout(900);
   const saved = await (await page.request.get("/api/layout")).json();
   const t = saved.layouts.desktop.find((i: { i: string }) => i.i === "tasks");
+  // Push first: Tasks lands where it was dropped, at full size; what it landed on moved out of the way.
   expect(t.y).toBeLessThan(100);
-  expect(t.x).toBeGreaterThanOrEqual(460);
-  expect(t.x + t.w).toBeLessThanOrEqual(920);
+  expect(t.w).toBe(520);
+  const all = saved.layouts.desktop.filter((x: { i: string }) => saved.widgets.find((w: { id: string; visible: boolean }) => w.id === x.i)?.visible);
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const a = all[i], c = all[j];
+    expect(a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h, `${a.i}/${c.i}`).toBe(false);
+  }
 });
 
 test("Notebook: a new note needs no name, survives a reload, and asks on close", async ({ page }) => {
@@ -178,14 +183,15 @@ test("a large widget dropped into a free area that is too small even at its mini
   }
 });
 
-test("the top bar is small (about 37 px) and its buttons still work", async ({ page }) => {
+test("the top bar is small (about 21 px) and its buttons still work", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/");
   const h = (await page.locator(".app-header").boundingBox())!.height;
-  expect(h).toBeLessThanOrEqual(40);
+  expect(h).toBeLessThanOrEqual(22);
   for (const name of ["Edit layout", "Full screen (F11)", "Settings"]) {
     const b = (await page.getByRole(name === "Settings" ? "link" : "button", { name, exact: true }).boundingBox())!;
-    expect(b.height).toBeGreaterThanOrEqual(28);
+    expect(b.height).toBeGreaterThanOrEqual(20);
+    expect(b.width).toBeGreaterThanOrEqual(24);
   }
   await page.getByRole("button", { name: "Edit layout" }).click();
   await expect(page.getByRole("button", { name: "Add widget" })).toBeVisible();

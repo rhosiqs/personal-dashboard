@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { SourceColor, type TTTaskInput } from "@pd/shared";
+import { CalendarColor, type TTTaskInput } from "@pd/shared";
 import type { Store } from "../store/store.js";
 import { CalendarService, maskUrl, normaliseUrl } from "../calendar/service.js";
 import { TickTickClient, TickTickError } from "../ticktick/client.js";
@@ -22,12 +22,12 @@ export function registerCalendarRoutes(app: FastifyInstance, store: Store, cal: 
   /** Masked view of saved addresses (the URLs themselves never leave the server). */
   app.get("/api/calendar/sources", async () => {
     const urls = store.getSecrets().icalUrls;
-    return store.get("settings").calendarSources.map((s) => ({ id: s.id, hasUrl: !!urls[s.id], urlMasked: urls[s.id] ? maskUrl(urls[s.id]) : "" }));
+    return store.get("settings").calendarSources.map((s) => ({ id: s.id, hasUrl: !!urls[s.id], urlMasked: urls[s.id] ? maskUrl(urls[s.id]) : "", feedColor: cal.cachedFeedColor(s.id) }));
   });
 
   app.post<{ Body: { label?: string; color?: string; url?: string } }>("/api/calendar/sources", async (req, reply) => {
     const { label, color, url } = req.body ?? {};
-    const c = SourceColor.safeParse(color);
+    const c = CalendarColor.safeParse(color ?? "feed");
     if (!label?.trim() || !c.success || !url) return reply.code(400).send({ error: "Label, colour and address are required" });
     let u: string;
     try { u = normaliseUrl(url); } catch { return reply.code(400).send({ error: "That is not a valid https address" }); }
@@ -41,7 +41,7 @@ export function registerCalendarRoutes(app: FastifyInstance, store: Store, cal: 
       const id = req.params.id;
       if (!store.get("settings").calendarSources.some((s) => s.id === id)) return reply.code(404).send({ error: "Not found" });
       const { label, color, enabled, url } = req.body ?? {};
-      if (color !== undefined && !SourceColor.safeParse(color).success) return reply.code(400).send({ error: "Bad colour" });
+      if (color !== undefined && !CalendarColor.safeParse(color).success) return reply.code(400).send({ error: "Bad colour" });
       if (url) {
         let u: string;
         try { u = normaliseUrl(url); } catch { return reply.code(400).send({ error: "That is not a valid https address" }); }
@@ -50,7 +50,7 @@ export function registerCalendarRoutes(app: FastifyInstance, store: Store, cal: 
       const settings = await store.update("settings", (d) => {
         const s = d.calendarSources.find((x) => x.id === id)!;
         if (label?.trim()) s.label = label.trim().slice(0, 80);
-        if (color) s.color = color as SourceColor;
+        if (color) s.color = color as CalendarColor;
         if (typeof enabled === "boolean") s.enabled = enabled;
       });
       cal.clear();

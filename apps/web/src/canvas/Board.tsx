@@ -4,7 +4,7 @@ import Moveable from "react-moveable";
 import { minSizes, type Layout, type LayoutItem, type Widget } from "@pd/shared";
 import { store, useDoc } from "../lib/store";
 import { WidgetFrame, type FrameActions } from "./WidgetFrame";
-import { clampBox, dropPush, fitInPlace, GRID, pushResize, layoutKey, MARGIN, nearestFreeSpot, normalizeItems, overlaps, refWidth, renderRects, scaleFor, GAP, type Box, type Mode, type Rect } from "./layoutMath";
+import { clampBox, dropPush, fitInPlace, pushDrop, GRID, pushResize, layoutKey, MARGIN, normalizeItems, overlaps, refWidth, renderRects, scaleFor, GAP, type Box, type Mode, type Rect } from "./layoutMath";
 import { WidgetBody } from "../widgets/registry";
 import { cx } from "../lib/util";
 
@@ -156,11 +156,7 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
   const snapGrid = (v: number) => Math.round(v / GRID) * GRID;
   const MARGIN_REF = MARGIN;
 
-  /**
-   * Where a dragged widget lands, as the whole layout to save: a full-size free spot close by; else it fits
-   * itself into the free space it was dropped in; else it stays where it was dropped and pushes the widgets
-   * there down.
-   */
+  /** Where a dragged widget lands, as the whole layout to save (see the steps below). */
   const planMove = (id: string, next: Box): LayoutItem[] | null => {
     const cur = rects.find((r) => r.i === id);
     const t = typeOf(id);
@@ -170,8 +166,12 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
     const others: Box[] = items.filter((x) => x.i !== id);
     const cand: Box = { x: snapGrid(stored.x + (next.x - cur.x) / sx), y: snapGrid(Math.max(0, stored.y + (next.y - cur.y))), w: stored.w, h: stored.h };
     const put = (b: Box) => items.map((it) => (it.i === id ? { ...it, ...b } : it));
-    const spot = nearestFreeSpot(cand, others, ref, m.w);
-    if (Math.hypot(spot.x - cand.x, spot.y - cand.y) <= 48) return put(spot);
+    const at = clampBox(cand, ref, m.w);
+    // 1. Free where it was dropped: done. 2. Push the widgets it lands on out of the way.
+    // 3. Only if pushing cannot make room: shrink into the free space (not below the minimum). 4. Push down.
+    if (!others.some((o) => overlaps(at, o))) return put(at);
+    const pushed = pushDrop(items, id, at, ref);
+    if (pushed) return pushed;
     const fit = fitInPlace(cand, others, ref, m);
     if (fit) return put(fit);
     return dropPush(items, id, cand, ref, m.w);
