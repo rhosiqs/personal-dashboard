@@ -1,13 +1,14 @@
 import { lazy, Suspense } from "react";
 import type { WidgetType } from "@pd/shared";
 import {
-  CalendarDays, CalendarRange, Clock as ClockIcon, FileCode2, FolderKanban, Hourglass, Link2, ListChecks, NotebookPen, StickyNote, Timer as TimerIcon,
+  CalendarDays, CalendarRange, Clock as ClockIcon, FileCode2, FolderKanban, Globe, Hourglass, Link2, ListChecks, NotebookPen, StickyNote, Timer as TimerIcon,
   type LucideIcon,
 } from "lucide-react";
 import { cfg, useWidget } from "../canvas/context";
 import { Segmented, Switch } from "../ui/ui";
 import { store, useDoc } from "../lib/store";
 import { Clock } from "./Clock";
+import { WorldClock, WorldClockSettings } from "./WorldClock";
 import { Calendar, clampHourPx, HOUR_PX_MAX, HOUR_PX_MIN } from "./Calendar";
 import { Month } from "./Month";
 import { Tasks } from "./Tasks";
@@ -22,12 +23,13 @@ const NotebookSettings = lazy(() => import("./Notebook").then((m) => ({ default:
 
 export const widgetIcon: Record<WidgetType, LucideIcon> = {
   clock: ClockIcon, calendar: CalendarDays, month: CalendarRange, tasks: ListChecks, quicklinks: Link2, notes: StickyNote,
-  projects: FolderKanban, journal: NotebookPen, timer: Hourglass, stopwatch: TimerIcon, notebook: FileCode2,
+  projects: FolderKanban, journal: NotebookPen, timer: Hourglass, stopwatch: TimerIcon, notebook: FileCode2, worldclock: Globe,
 };
 
 export function WidgetBody({ type }: { type: WidgetType }) {
   switch (type) {
     case "clock": return <Clock />;
+    case "worldclock": return <WorldClock />;
     case "calendar": return <Calendar />;
     case "month": return <Month />;
     case "tasks": return <Tasks />;
@@ -77,6 +79,7 @@ export function WidgetSettingsExtra({ type }: { type: WidgetType }) {
         </div>
       );
     case "timer": return <TimerSettings />;
+    case "worldclock": return <WorldClockSettings />;
     case "notebook": return <Suspense fallback={null}><NotebookSettings /></Suspense>;
     default: return null;
   }

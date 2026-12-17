@@ -24,7 +24,7 @@ test("text size: global setting and per-widget setting multiply, stay inside the
   const before = await clockFont();
 
   await page.goto("/settings");
-  await page.getByLabel("Text size").selectOption("1.5");
+  await page.getByLabel("Text size").fill("150"); await page.getByLabel("Text size").press("Enter");
   await page.waitForTimeout(800);
   await page.goto("/");
   await expect(body("notes")).toHaveAttribute("data-font-scale", "1.5");
@@ -34,7 +34,7 @@ test("text size: global setting and per-widget setting multiply, stay inside the
     await page.locator('[data-wid="notes"] button[title="Settings"]').click();
   });
   await page.getByRole("button", { name: "Larger text" }).click();
-  await expect(page.getByTestId("widget-font-scale")).toHaveText("110%");
+  await expect(page.getByTestId("widget-font-scale")).toHaveAttribute("data-value", "110%");
   await page.keyboard.press("Escape");
   await expect(body("notes")).toHaveAttribute("data-font-scale", "1.65");
   await page.waitForTimeout(800);

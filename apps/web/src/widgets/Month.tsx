@@ -38,7 +38,7 @@ export function Month() {
   const weekdays = sundayFirst ? ["Sun", ...WEEKDAYS_MON.slice(0, 6)] : WEEKDAYS_MON;
   const narrow = width < 300 && !fullscreen;
   const rows = daysInGrid / 7;
-  const monthLabel = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${first}T12:00:00Z`));
+  const monthLabel = new Intl.DateTimeFormat("en-GB", { month: width < 340 && !fullscreen ? "short" : "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${first}T12:00:00Z`));
 
   const go = (m: string, sel?: string) => { setMonth(m); setSelected(sel ?? `${m}-01`); setPopDay(null); };
   const select = (k: string) => { setSelected(k); if (k.slice(0, 7) !== month) setMonth(k.slice(0, 7)); };
@@ -54,16 +54,18 @@ export function Month() {
 
   const selEvents = byDay.get(selected) ?? [];
   const cellH = Math.max(28, Math.floor((height - 44 - 36 - 18 - 28 - 12) / rows));
+  // Short widget (or large text): drop the summary line under the grid first, so the dates keep room.
+  const showSummary = fullscreen || (height - 46 - 36 - 18 - 10) / rows >= 30;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", padding: "0 12px 10px", position: "relative" }}>
       <div className="row" style={{ marginBottom: 6 }}>
-        <span className="mono grow" style={{ fontSize: 13, fontWeight: 600 }}>{monthLabel}</span>
+        <span className="mono grow ellipsis" style={{ fontSize: 13, fontWeight: 600 }}>{monthLabel}</span>
         <button className="btn small" onClick={() => go(today.slice(0, 7), today)}>Today</button>
         <button className="icon-btn sm" aria-label="Previous month" onClick={() => go(shiftMonth(month, -1))}><ChevronLeft size={16} /></button>
         <button className="icon-btn sm" aria-label="Next month" onClick={() => go(shiftMonth(month, 1))}><ChevronRight size={16} /></button>
       </div>
-      <div role="grid" aria-label={monthLabel} tabIndex={0} onKeyDown={onKey} className="month-grid grow" style={{ gridTemplateRows: `18px repeat(${rows}, minmax(28px, 1fr))` }}>
+      <div role="grid" aria-label={monthLabel} tabIndex={0} onKeyDown={onKey} className="month-grid grow" style={{ gridTemplateRows: `18px repeat(${rows}, minmax(0, 1fr))` }}>
         {weekdays.map((d) => <div key={d} role="columnheader" className="label" style={{ textAlign: "center" }}>{narrow ? d[0] : d}</div>)}
         {Array.from({ length: daysInGrid }, (_, i) => {
           const k = addDaysToKey(gridStart, i);
@@ -90,10 +92,10 @@ export function Month() {
           );
         })}
       </div>
-      <div className="caption ellipsis" style={{ marginTop: 6, fontSize: 12 }}>
+      {showSummary && <div className="caption ellipsis" style={{ marginTop: 6, fontSize: 12 }}>
         <span className="secondary">{selected === today ? "Today" : selected}</span>{"  "}
         {!hasSources ? "No calendars set up" : selEvents.length === 0 ? "No events" : `${selEvents.length} event${selEvents.length === 1 ? "" : "s"} · ${selEvents.map((e) => e.title).join(", ")}`}
-      </div>
+      </div>}
       {popDay && (
         <Popover onClose={() => setPopDay(null)} label={`Events on ${popDay}`} style={{ left: 12, right: 12, top: 40, maxHeight: "calc(100% - 52px)", overflow: "auto" }}>
           <div className="row" style={{ marginBottom: 4 }}>

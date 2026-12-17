@@ -6,7 +6,7 @@ import { store, useDoc } from "../lib/store";
 import { Markdown } from "../lib/markdown";
 import { Dialog, EmptyState, Segmented } from "../ui/ui";
 import { copyText, cx, downloadText, slug, uid } from "../lib/util";
-import { isoInZone } from "@pd/shared";
+import { isoInZone, ownedBy, ownerId } from "@pd/shared";
 import { dateKeyInZone, fmtDayHeader, partsInZone } from "../lib/time";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -23,7 +23,7 @@ export function entryFileName(e: JournalEntry, tz: string) {
 
 export function Journal() {
   const { widget, setConfig, width } = useWidget();
-  const all = useDoc("journal").entries;
+  const all = useDoc("journal").entries.filter((e) => ownedBy(e, widget));
   const entries = all.filter((e) => !e.draft);
   const draft = all.filter((e) => e.draft).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
   const scratchRef = useRef<HTMLTextAreaElement>(null);
@@ -133,11 +133,12 @@ function saveDraft(id: string, title?: string) {
  * server as a draft entry as you type; Save (or Ctrl/Cmd+Enter) turns it into an entry; the close button asks.
  */
 function Scratch({ draft, inputRef, onSaved, onAskClose }: { draft?: JournalEntry; inputRef: React.RefObject<HTMLTextAreaElement | null>; onSaved: () => void; onAskClose: () => void }) {
+  const owner = ownerId(useWidget().widget);
   const change = (body: string) => {
     const now = new Date().toISOString();
     if (!draft) {
       if (!body) return;
-      store.update("journal", (d) => { d.entries.push({ id: uid(), createdAt: now, updatedAt: now, body, filed: false, draft: true }); });
+      store.update("journal", (d) => { d.entries.push({ id: uid(), ...(owner ? { widgetId: owner } : {}), createdAt: now, updatedAt: now, body, filed: false, draft: true }); });
       return;
     }
     store.update("journal", (d) => { const e = d.entries.find((x) => x.id === draft.id); if (e) { e.body = body; e.updatedAt = now; } });
@@ -175,6 +176,7 @@ function CloseDraftDialog({ draft, onSave, onDiscard, onCancel }: { draft: Journ
 /** Inline editor. A new entry is created on the first keystroke and autosaved about 1 s after typing stops. */
 function EntryEditor({ id, onClose, onCreated, isNew }: { id: string | null; onClose: () => void; onCreated?: (id: string) => void; isNew?: boolean }) {
   const entry = useDoc("journal").entries.find((e) => e.id === id);
+  const owner = ownerId(useWidget().widget);
   const [preview, setPreview] = useState(false);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { bodyRef.current?.focus(); }, []);
@@ -183,7 +185,7 @@ function EntryEditor({ id, onClose, onCreated, isNew }: { id: string | null; onC
     const now = new Date().toISOString();
     if (!entry) {
       const nid = uid();
-      store.update("journal", (d) => { d.entries.push({ id: nid, createdAt: now, updatedAt: now, title: p.title, body: p.body ?? "", filed: false }); });
+      store.update("journal", (d) => { d.entries.push({ id: nid, ...(owner ? { widgetId: owner } : {}), createdAt: now, updatedAt: now, title: p.title, body: p.body ?? "", filed: false }); });
       onCreated?.(nid);
       return;
     }

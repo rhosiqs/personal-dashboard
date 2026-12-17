@@ -35,7 +35,7 @@ export function Clock() {
   const next = timed.find((e) => eventStartMs(e, tz) > now && eventStartMs(e, tz) < endOfDay && e !== current);
 
   return (
-    <div style={{ padding: compact ? "0 14px 10px" : "0 16px 14px", display: "grid", gap: 6, alignContent: fullscreen ? "center" : "start", justifyItems: fullscreen ? "center" : "start", height: "100%" }}>
+    <div style={{ padding: compact ? "0 14px 10px" : "0 16px 14px", display: "grid", gap: 6, alignContent: "center", justifyItems: "center", textAlign: "center", height: "100%" }}>
       <div className="mono" data-digits style={{ fontWeight: 500, fontSize: big, lineHeight: 1.07, letterSpacing: "-0.02em", whiteSpace: "nowrap" }} aria-label={`Time ${pad(h)}:${pad(p.minute)}`}>
         {pad(h)}:{pad(p.minute)}
         {settings.clock.showSeconds && (

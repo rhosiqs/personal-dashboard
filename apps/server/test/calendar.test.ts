@@ -108,5 +108,8 @@ describe("feed colour", () => {
     const put = await app.inject({ method: "PUT", url: `/api/calendar/sources/${src.id}`, payload: { color: "green" } });
     expect(put.json().settings.calendarSources[0].color).toBe("green");
     expect((await app.inject({ method: "PUT", url: `/api/calendar/sources/${src.id}`, payload: { color: "#fff" } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "PUT", url: `/api/calendar/sources/${src.id}`, payload: { color: "red;x" } })).statusCode).toBe(400);
+    const hex = await app.inject({ method: "PUT", url: `/api/calendar/sources/${src.id}`, payload: { color: "#1A73E8" } });
+    expect(hex.json().settings.calendarSources[0].color).toBe("#1a73e8");
   });
 });

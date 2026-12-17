@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from "react";
-import { projectStatuses, type Project, type ProjectStatus } from "@pd/shared";
+import { ownedBy, ownerId, projectStatuses, type Project, type ProjectStatus } from "@pd/shared";
 import { ExternalLink, FolderKanban, Plus, Trash2 } from "lucide-react";
 import { cfg, useWidget } from "../canvas/context";
 import { HeaderActions } from "../canvas/WidgetFrame";
@@ -23,7 +23,7 @@ function updatedText(iso: string) {
 
 export function Projects() {
   const { widget, setConfig, width, fullscreen, mode } = useWidget();
-  const projects = useDoc("projects").projects;
+  const projects = useDoc("projects").projects.filter((p) => ownedBy(p, widget));
   const chosen = cfg<"board" | "list">(widget, "view", "board");
   const archivedOpen = cfg<boolean>(widget, "archivedOpen", false);
   const view = width < 400 && !fullscreen ? "list" : chosen;
@@ -119,6 +119,7 @@ export function Projects() {
 }
 
 function ProjectDialog({ project, onClose }: { project?: Project; onClose: () => void }) {
+  const owner = ownerId(useWidget().widget);
   const [name, setName] = useState(project?.name ?? "");
   const [description, setDescription] = useState(project?.description ?? "");
   const [status, setStatus] = useState<ProjectStatus>(project?.status ?? "in_progress");
@@ -139,7 +140,7 @@ function ProjectDialog({ project, onClose }: { project?: Project; onClose: () =>
           void _old;
           d.projects[i] = { ...rest, ...base, order: status === project.status ? rest.order : d.projects.filter((x) => x.status === status).length };
         }
-      } else d.projects.push({ id: uid(), ...base, order: d.projects.filter((x) => x.status === status).length, createdAt: now });
+      } else d.projects.push({ id: uid(), ...(owner ? { widgetId: owner } : {}), ...base, order: d.projects.filter((x) => x.status === status).length, createdAt: now });
     });
     onClose();
   };

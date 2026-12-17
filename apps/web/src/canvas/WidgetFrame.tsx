@@ -4,12 +4,13 @@ import { ChevronDown, ChevronUp, EyeOff, GripVertical, Maximize2, Minimize2, Sli
 import type { Widget } from "@pd/shared";
 import { WidgetContext, useWidget, type WidgetCtx } from "./context";
 const useWidgetActionsEl = () => useWidget().actionsEl;
-import { Popover } from "../ui/ui";
+import { Confirm, Popover } from "../ui/ui";
 import { widgetIcon, WidgetSettingsExtra } from "../widgets/registry";
 import { cx } from "../lib/util";
 import { useDoc } from "../lib/store";
 import { effectiveFontScale, pct, widgetFontScale } from "../lib/fontScale";
 import { clampFontScale } from "@pd/shared";
+import { PercentInput } from "../ui/PercentInput";
 
 export type FrameActions = {
   hide: () => void;
@@ -113,6 +114,7 @@ export function WidgetFrame({ widget, style, ctx, actions, className, children, 
 
 function WidgetMenu({ widget, actions, fit, close, ctx }: { widget: Widget; actions: FrameActions; fit: () => void; close: () => void; ctx: WidgetCtx }) {
   const [title, setTitle] = useState(widget.title);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const free = ctx.mode !== "phone";
   return (
     <div style={{ display: "grid", gap: 10 }}>
@@ -129,11 +131,26 @@ function WidgetMenu({ widget, actions, fit, close, ctx }: { widget: Widget; acti
         {free && <button onClick={() => { actions.bringToFront(); close(); }}>Bring to front</button>}
         {free && <button onClick={() => { actions.sendToBack(); close(); }}>Send to back</button>}
         <button onClick={() => { actions.hide(); close(); }}>Hide widget</button>
-        {actions.remove && <button className="c-red" onClick={() => { actions.remove!(); close(); }}>Remove widget</button>}
+        {actions.remove && <button className="c-red" onClick={() => setConfirmRemove(true)}>Remove widget</button>}
+      </div>
+      {confirmRemove && <Confirm title={`Remove ${widget.title}?`} confirmLabel="Remove"
+        text={removeText[widget.type] ?? "The widget and its settings are removed from the server."}
+        onCancel={() => setConfirmRemove(false)} onConfirm={() => { setConfirmRemove(false); actions.remove!(); close(); }} />}
+      <div>
       </div>
     </div>
   );
 }
+
+const removeText: Partial<Record<Widget["type"], string>> = {
+  notes: "Its sticky notes are deleted from the server.",
+  journal: "Its journal entries are deleted from the server. Export them first if you want to keep them.",
+  projects: "Its project cards are deleted from the server.",
+  quicklinks: "Its link groups are deleted from the server.",
+  timer: "The widget and its timer are removed.",
+  stopwatch: "The widget and its stopwatch are removed.",
+  notebook: "Only this widget and its open tabs go; the notebook files stay.",
+};
 
 /** Per-widget text size, relative to the global size in Settings. */
 function TextSize({ widget, setConfig }: { widget: Widget; setConfig: (p: Record<string, unknown>) => void }) {
@@ -143,7 +160,7 @@ function TextSize({ widget, setConfig }: { widget: Widget; setConfig: (p: Record
     <div className="field"><span>Text size <span className="caption">(on top of the global size)</span></span>
       <div className="row" style={{ gap: 6 }}>
         <button type="button" className="btn small" aria-label="Smaller text" disabled={v <= 0.75} onClick={() => set(v - 0.1)}>A−</button>
-        <span className="mono" style={{ minWidth: 44, textAlign: "center" }} aria-live="polite" data-testid="widget-font-scale">{pct(v)}</span>
+        <span data-testid="widget-font-scale" data-value={pct(v)}><PercentInput label="Widget text size" value={v} min={0.75} max={2} onChange={set} /></span>
         <button type="button" className="btn small" aria-label="Larger text" disabled={v >= 2} onClick={() => set(v + 0.1)}>A+</button>
         {v !== 1 && <button type="button" className="btn small" onClick={() => set(1)}>Reset</button>}
       </div>
