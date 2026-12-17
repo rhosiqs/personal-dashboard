@@ -31,9 +31,9 @@ Every board has a `theme` tweak (dark / light).
 - Line icons, 16 px, 1.75 stroke, round caps, `currentColor`. No filled icons, no emoji in chrome (a user may put an emoji in a Quick link badge; that is data).
 - Colour never stands alone. Every quadrant, priority, status and source colour sits next to its name, and the save indicator has an icon and a word.
 
-### Deviation from composed: the category amber
+### Extension of composed: the category amber
 
-The spec asks for an *amber* role (Urgent & Not Important, Medium priority, Queued). composed reserves `amber` (#D6A64A) for the active state. So the category amber is a separate token, `role-amber` (#E8904A dark, #9A5410 light), shifted towards orange so the two do not read as the same thing. It is always paired with its label. If you would rather keep category amber and active amber identical, change `--role-amber` only.
+The spec asks for an *amber* role (Urgent & Not Important, Medium priority, Queued). composed reserves `amber` (#D6A64A) for the active state. So the category amber is a separate token, `role-amber` (#E8904A dark, #9A5410 light), shifted towards orange so the two do not read as the same thing. It is always paired with its label. Decided 2026-12-17: composed is a guide, not a closed palette, so the dashboard adds its own colours where meaning needs them; `role-amber` stays separate.
 
 ## 3. Tokens
 
@@ -328,6 +328,5 @@ Centred 340 px column: lock tile + "Dashboard", Password (44 px, 16 px text so i
 
 ## 8. Open points
 
-1. Category amber is a separate token from composed's active amber (section 2). Confirm or merge.
-2. The Quick links badge uses the `note-*` fills as optional link colours, so a link colour is one of the same 8 names. The spec allows any colour; restricting to 8 keeps contrast safe.
-3. Edit mode shows grid guides as full-height column bands; react-grid-layout has no built-in guides, so this is a small absolutely positioned layer behind the grid.
+1. The Quick links badge uses the `note-*` fills as optional link colours, so a link colour is one of the same 8 names. The spec allows any colour; restricting to 8 keeps contrast safe.
+2. Edit mode shows grid guides as full-height column bands; react-grid-layout has no built-in guides, so this is a small absolutely positioned layer behind the grid.
