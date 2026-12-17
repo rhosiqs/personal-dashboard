@@ -162,11 +162,15 @@ function TimeGrid({ days, events, today, hourPx, onPick, selected }: {
   days: string[]; events: CalendarEvent[]; today: string; hourPx: number; onPick: (e: CalendarEvent) => void; selected: CalendarEvent | null;
 }) {
   const tz = useDoc("settings").timezone;
+  const { mode, fullscreen } = useWidget();
+  // Phone: no inner scrolling in Day/Week; the whole day is laid out and the page scrolls.
+  const flat = mode === "phone" && !fullscreen;
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (flat) return;
     const p = partsInZone(new Date(), tz);
     if (scroller.current) scroller.current.scrollTop = Math.max(0, (p.hour - 1) * hourPx);
-  }, [hourPx, tz, days.length]);
+  }, [hourPx, tz, days.length, flat]);
   const allDay = (k: string) => events.filter((e) => e.allDay && eventDayKeys(e, tz).includes(k));
   const anyAllDay = days.some((k) => allDay(k).length > 0);
   const multi = days.length > 1;
@@ -190,7 +194,7 @@ function TimeGrid({ days, events, today, hourPx, onPick, selected }: {
           ))}
         </div>
       )}
-      <div ref={scroller} className="scroll grow" style={{ position: "relative" }}>
+      <div ref={scroller} className={flat ? undefined : "scroll grow"} style={{ position: "relative" }}>
         <div style={{ position: "relative", height: hourPx * 24, display: "flex" }}>
           <div style={{ width: 40, flex: "none" }}>
             {Array.from({ length: 24 }, (_, h) => <div key={h} className="mono caption" style={{ height: hourPx, fontSize: 10 }}>{String(h).padStart(2, "0")}:00</div>)}

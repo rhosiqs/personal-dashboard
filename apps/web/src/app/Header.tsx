@@ -64,7 +64,7 @@ function AddWidgetMenu({ onClose }: { onClose: () => void }) {
     return ensureItems(l);
   });
   return (
-    <Popover onClose={onClose} style={{ right: 0, top: 24, width: 260, maxHeight: "calc(100vh - 40px)", overflowY: "auto" }} label="Add widget">
+    <Popover float onClose={onClose} style={{ right: 0, top: 24, width: 260, maxHeight: "calc(100vh - 40px)", overflowY: "auto" }} label="Add widget">
       <div className="label" style={{ padding: "4px 10px" }}>Hidden widgets</div>
       {hidden.length === 0 ? (
         <div className="caption" style={{ padding: "4px 10px 8px" }}>All widgets are on the board. Hide one with its eye button to see it here.</div>
