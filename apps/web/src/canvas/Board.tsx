@@ -3,7 +3,7 @@ import Moveable from "react-moveable";
 import { minSizes, type Layout, type LayoutItem, type Widget } from "@pd/shared";
 import { store, useDoc } from "../lib/store";
 import { WidgetFrame, type FrameActions } from "./WidgetFrame";
-import { layoutKey, overlaps, refWidth, renderRects, scaleFor, GAP, type Mode, type Rect } from "./layoutMath";
+import { clampBox, fitResize, GRID, layoutKey, nearestFreeSpot, normalizeItems, overlaps, refWidth, renderRects, scaleFor, GAP, type Box, type Mode, type Rect } from "./layoutMath";
 import { WidgetBody } from "../widgets/registry";
 import { cx } from "../lib/util";
 
@@ -27,20 +27,26 @@ export function Board({ mode, editing, viewport }: { mode: Mode; editing: boolea
   useEffect(() => {
     if (!fullscreenId) return;
     const key = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") setFullscreenId(null); };
-    const fs = () => { if (!document.fullscreenElement) setFullscreenId(null); };
+    const fs = () => { if (!document.fullscreenElement) { widgetOwnsFs.current = false; setFullscreenId(null); } };
     document.addEventListener("keydown", key);
     document.addEventListener("fullscreenchange", fs);
     document.body.style.overflow = "hidden";
     return () => { document.removeEventListener("keydown", key); document.removeEventListener("fullscreenchange", fs); document.body.style.overflow = ""; };
   }, [fullscreenId]);
+  // Only leave browser full screen if a widget entered it; the whole-page full screen stays on.
+  const widgetOwnsFs = useRef(false);
   useEffect(() => {
-    if (!fullscreenId && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    if (!fullscreenId && widgetOwnsFs.current && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    if (!fullscreenId) widgetOwnsFs.current = false;
   }, [fullscreenId]);
 
   const toggleFullscreen = useCallback((id: string) => {
     setFullscreenId((cur) => {
       if (cur === id) return null;
-      document.documentElement.requestFullscreen?.().catch(() => undefined);
+      if (!document.fullscreenElement) {
+        widgetOwnsFs.current = true;
+        document.documentElement.requestFullscreen?.().catch(() => undefined);
+      }
       return id;
     });
   }, []);
@@ -50,6 +56,14 @@ export function Board({ mode, editing, viewport }: { mode: Mode; editing: boolea
 
   if (mode === "phone") return <PhoneStack widgets={visible} layout={layout} editing={editing} fullscreenId={fullscreenId} actionsFor={actionsFor} viewport={viewport} />;
   return <FreeBoard mode={mode} layout={layout} widgets={visible} editing={editing} viewport={viewport} fullscreenId={fullscreenId} actionsFor={actionsFor} />;
+}
+
+function pointerXY(ev: unknown): { x: number; y: number } | null {
+  const e = ev as { clientX?: number; clientY?: number; touches?: { clientX: number; clientY: number }[] } | null;
+  if (!e) return null;
+  if (typeof e.clientX === "number") return { x: e.clientX, y: e.clientY! };
+  const t = e.touches?.[0];
+  return t ? { x: t.clientX, y: t.clientY } : null;
 }
 
 export function makeActions(w: Widget, mode: Mode, toggleFullscreen: () => void): FrameActions {
@@ -103,9 +117,24 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
   const typeOf = useCallback((id: string) => layout.widgets.find((w) => w.id === id)?.type, [layout.widgets]);
   const visibleIds = new Set(widgets.map((w) => w.id));
   const items = layout.layouts[key].filter((it) => visibleIds.has(it.i));
-  const rects = useMemo(() => renderRects(items, s, typeOf), [items, s, typeOf]);  
+  const boardW = Math.round(ref * s);
+  const computed = useMemo(() => renderRects(items, s, typeOf, boardW, ref), [items, s, typeOf, boardW, ref]);
+  const rects = computed ?? [];
+  /** Effective horizontal scale (lower than s when minimum widths had to be made room for). */
+  const sx = computed?.scale ?? s;
+
+  // Repair the stored layout once: inside the canvas, on the grid, no overlaps.
+  useEffect(() => {
+    const fixed = normalizeItems(items, ref, typeOf);
+    if (fixed === items) return;
+    store.update("layout", (l) => {
+      l.layouts[key] = l.layouts[key].map((it) => fixed.find((f) => f.i === it.i) ?? it);
+    });
+  }, [items, ref, typeOf, key]);
   const [draft, setDraftState] = useState<Draft | null>(null);
   const draftRef = useRef<Draft | null>(null);
+  const resizeStart = useRef<Box | null>(null);
+  const resizePointer = useRef<{ x: number; y: number } | null>(null);
   const setDraft = (u: Draft | null | ((d: Draft | null) => Draft | null)) => {
     const next = typeof u === "function" ? u(draftRef.current) : u;
     draftRef.current = next;
@@ -124,21 +153,43 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
     return () => { window.removeEventListener("keydown", d); window.removeEventListener("keyup", d); };
   }, []);
 
-  const boardW = Math.max(ref * s, rects.reduce((m, r) => Math.max(m, r.x + r.w + 24), 0));
   const boardH = rects.reduce((m, r) => Math.max(m, r.y + (layout.widgets.find((w) => w.id === r.i)?.collapsed ? 46 : r.h)), 0) + 24 + (editing ? 240 : 0);
 
-  const commit = (id: string, next: { x: number; y: number; w: number; h: number }) => {
+  const snapGrid = (v: number) => Math.round(v / GRID) * GRID;
+
+  /** Rendered box -> stored box on the reference canvas, never overlapping another widget. */
+  const commit = (id: string, next: Box, kind: "move" | "resize" | "nudge") => {
     const cur = rects.find((r) => r.i === id)!;
+    const t = typeOf(id)!;
+    const m = minSizes[t];
+    const stored = items.find((x) => x.i === id)!;
+    const others: Box[] = items.filter((x) => x.i !== id);
+    const toRef = (v: number) => v / sx;
+    let cand: Box = {
+      x: snapGrid(stored.x + toRef(next.x - cur.x)),
+      y: snapGrid(Math.max(0, stored.y + (next.y - cur.y))),
+      w: next.w !== cur.w ? snapGrid(Math.max(m.w, stored.w + toRef(next.w - cur.w))) : stored.w,
+      h: next.h !== cur.h ? snapGrid(Math.max(m.h, next.h)) : stored.h,
+    };
+    if (kind === "resize") cand = fitResize(stored, cand, others, ref, m);
+    else if (kind === "nudge") {
+      cand = clampBox(cand, ref, m.w);
+      if (others.some((o) => overlaps(cand, o))) return false;
+    } else cand = nearestFreeSpot(cand, others, ref, m.w);
     store.update("layout", (l) => {
       const it = l.layouts[key].find((x) => x.i === id)!;
-      const t = l.widgets.find((w) => w.id === id)!.type;
-      it.x = Math.round(it.x + (next.x - cur.x) / s);
-      it.y = Math.max(0, Math.round(next.y));
-      if (next.w !== cur.w) it.w = Math.max(minSizes[t].w, Math.round(it.w + (next.w - cur.w) / s));
-      it.h = Math.max(minSizes[t].h, Math.round(next.h));
-      const top = l.layouts[key].reduce((m, x) => (x === it ? m : Math.max(m, x.z)), 0);
+      Object.assign(it, cand);
+      const top = l.layouts[key].reduce((mx, x) => (x === it ? mx : Math.max(mx, x.z)), 0);
       if (it.z <= top) it.z = top + 1;
     });
+    return true;
+  };
+
+  /** Moveable writes inline styles directly; put the rendered values back so React stays in charge. */
+  const resetStyle = (el: HTMLElement, id: string) => {
+    const r = rects.find((x) => x.i === id);
+    if (!r) return;
+    el.style.left = `${r.x}px`; el.style.top = `${r.y}px`; el.style.width = `${r.w}px`; el.style.height = `${r.h}px`; el.style.transform = "";
   };
 
   const bringToFront = (id: string) => {
@@ -155,14 +206,14 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
     const step = e.shiftKey ? 10 : 1;
     const r = rects.find((x) => x.i === id)!;
     const t = typeOf(id)!;
-    if (e.altKey) commit(id, { x: r.x, y: r.y, w: Math.max(minSizes[t].w, r.w + d[0] * step), h: Math.max(minSizes[t].h, r.h + d[1] * step) });
-    else commit(id, { x: Math.max(0, r.x + d[0] * step), y: Math.max(0, r.y + d[1] * step), w: r.w, h: r.h });
+    if (e.altKey) commit(id, { x: r.x, y: r.y, w: Math.max(minSizes[t].w, r.w + d[0] * step), h: Math.max(minSizes[t].h, r.h + d[1] * step) }, "resize");
+    else commit(id, { x: Math.max(0, r.x + d[0] * step), y: Math.max(0, r.y + d[1] * step), w: r.w, h: r.h }, "nudge");
     const live = document.getElementById("layout-live");
     if (live) live.textContent = `${typeOf(id)} at x ${Math.round(r.x + d[0] * step)}, y ${Math.round(r.y + d[1] * step)}`;
   };
 
   const gapGuides = (id: string) => {
-    const v: number[] = [0, Math.round(boardW / 2), Math.round(ref * s)];
+    const v: number[] = [0, Math.round(boardW / 2), boardW];
     const h: number[] = [0];
     for (const r of rects) {
       if (r.i === id) continue;
@@ -173,6 +224,9 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
   };
 
   const overlapNow = draft ? rects.some((r) => r.i !== draft.id && overlaps(r, draft)) : false;
+
+  // Too narrow for this free layout even at its smallest scale: one column, like a phone.
+  if (!computed) return <PhoneStack widgets={widgets} layout={layout} editing={editing} fullscreenId={fullscreenId} actionsFor={actionsFor} viewport={viewport} />;
 
   return (
     <div className="board-wrap">
@@ -216,7 +270,8 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
               container={boardRef.current}
               draggable
               resizable={!w.collapsed}
-              renderDirections={w.collapsed ? [] : ["se"]}
+              renderDirections={w.collapsed ? [] : ["n", "s", "e", "w", "nw", "ne", "sw", "se"]}
+              edge
               origin={false}
               snappable={!alt}
               snapThreshold={6}
@@ -238,21 +293,44 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
                 e.target.style.left = `${x}px`; e.target.style.top = `${y}px`;
                 setDraft((d) => (d ? { ...d, x, y } : d));
               }}
-              onDragEnd={() => { const d = draftRef.current; if (d) commit(w.id, d); setDraft(null); }}
-              onResizeStart={() => { const r = rects.find((x) => x.i === w.id)!; setDraft({ id: w.id, x: r.x, y: r.y, w: r.w, h: r.h }); }}
+              onDragEnd={(e) => { const d = draftRef.current; resetStyle(e.target as HTMLElement, w.id); if (d) commit(w.id, d, "move"); setDraft(null); }}
+              onResizeStart={(e) => { const r = rects.find((x) => x.i === w.id)!; resizeStart.current = r; resizePointer.current = pointerXY(e.inputEvent); setDraft({ id: w.id, x: r.x, y: r.y, w: r.w, h: r.h }); }}
               onResize={(e) => {
                 const m = minSizes[w.type];
-                const width = Math.max(m.w, e.width), height = Math.max(m.h, e.height);
+                // Size from the pointer: Moveable's own width/height are unreliable for absolutely positioned targets.
+                const p0 = resizePointer.current, p1 = pointerXY(e.inputEvent);
+                const st0 = resizeStart.current;
+                if (!p0 || !p1 || !st0) return;
+                const dx = p1.x - p0.x, dy = p1.y - p0.y;
+                const [dX, dY] = e.direction;
+                let rawW = dX === 1 ? st0.w + dx : dX === -1 ? st0.w - dx : st0.w;
+                let rawH = dY === 1 ? st0.h + dy : dY === -1 ? st0.h - dy : st0.h;
+                if (!alt) {
+                  // Snap the moving edge to other widgets' edges (6 px), like the drag guides.
+                  const xs = rects.filter((r) => r.i !== w.id).flatMap((r) => [r.x, r.x + r.w, r.x - GAP, r.x + r.w + GAP]).concat([0, boardW]);
+                  const ys = rects.filter((r) => r.i !== w.id).flatMap((r) => [r.y, r.y + r.h, r.y - GAP, r.y + r.h + GAP]);
+                  const near = (v: number, list: number[]) => list.reduce((b, c) => (Math.abs(c - v) < Math.abs(b - v) ? c : b), Infinity);
+                  if (dX === 1) { const t = near(st0.x + rawW, xs); if (Math.abs(t - (st0.x + rawW)) <= 6) rawW = t - st0.x; }
+                  if (dX === -1) { const t = near(st0.x + st0.w - rawW, xs); if (Math.abs(t - (st0.x + st0.w - rawW)) <= 6) rawW = st0.x + st0.w - t; }
+                  if (dY === 1) { const t = near(st0.y + rawH, ys); if (Math.abs(t - (st0.y + rawH)) <= 6) rawH = t - st0.y; }
+                  if (dY === -1) { const t = near(st0.y + st0.h - rawH, ys); if (Math.abs(t - (st0.y + st0.h - rawH)) <= 6) rawH = st0.y + st0.h - t; }
+                }
+                const width = Math.max(m.w, rawW), height = Math.max(m.h, rawH);
+                // Left and top handles keep the opposite edge where it was.
+                const st = st0;
+                const x = e.direction[0] === -1 ? Math.max(0, st.x + st.w - width) : st.x;
+                const y = e.direction[1] === -1 ? Math.max(0, st.y + st.h - height) : st.y;
                 e.target.style.width = `${width}px`; e.target.style.height = `${height}px`;
-                setDraft((d) => (d ? { ...d, w: width, h: height } : d));
+                e.target.style.left = `${x}px`; e.target.style.top = `${y}px`; e.target.style.transform = "";
+                setDraft((d) => (d ? { ...d, x, y, w: width, h: height } : d));
               }}
-              onResizeEnd={() => { const d = draftRef.current; if (d) commit(w.id, d); setDraft(null); }}
+              onResizeEnd={(e) => { const d = draftRef.current; resetStyle(e.target as HTMLElement, w.id); if (d) commit(w.id, d, "resize"); setDraft(null); }}
             />
           );
         })}
         {draft && (
           <div className={cx("readout", overlapNow && "overlap")} style={{ left: draft.x, top: draft.y + draft.h + 6 }}>
-            x {Math.round(draft.x / s)}  y {Math.round(draft.y)} · {Math.round(draft.w)} × {Math.round(draft.h)}
+            x {Math.round(draft.x / sx)}  y {Math.round(draft.y)} · {Math.round(draft.w)} × {Math.round(draft.h)}
           </div>
         )}
         <div id="layout-live" className="sr-only" aria-live="polite" />
