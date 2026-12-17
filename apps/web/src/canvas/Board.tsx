@@ -120,6 +120,13 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
   const shown = pushed ?? items;
   const computed = useMemo(() => renderRects(shown, s, typeOf, boardW, ref), [shown, s, typeOf, boardW, ref]);
   const rects = computed ?? [];
+  // Stacking order by rank (1, 2, 3 …), never the raw saved z: repeated "Bring to front" can push z past the
+  // top bar (z-index 50) and widgets would then cover it and its menus.
+  const zRank = useMemo(() => {
+    const zs = [...new Set(items.map((it) => it.z))].sort((a, b) => a - b);
+    return new Map(zs.map((z, i) => [z, Math.min(40, i + 1)]));
+  }, [items]);
+  const zOf = (z: number) => zRank.get(z) ?? 1;
   /** Effective horizontal scale (lower than s when minimum widths had to be made room for). */
   const sx = computed?.scale ?? s;
 
@@ -347,7 +354,7 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
               headRef={(el) => { if (el) heads.current.set(w.id, el); else heads.current.delete(w.id); }}
               className={cx(draft?.id === w.id && "dragging", draft?.id === w.id && overlapNow && "overlap")}
               style={{
-                left: r.x, top: r.y, width: r.w, height: w.collapsed ? 46 : r.h, zIndex: draft?.id === w.id ? 900 : r.z,
+                left: r.x, top: r.y, width: r.w, height: w.collapsed ? 46 : r.h, zIndex: draft?.id === w.id ? 900 : zOf(r.z),
                 minWidth: minSizes[w.type].w, minHeight: w.collapsed ? 0 : minSizes[w.type].h,
               }}
               ctx={{ widget: w, width: fs ? window.innerWidth : live.w, height: fs ? window.innerHeight : live.h, fullscreen: fs, mode, editing, setConfig: setConfigFor(w.id) }}
@@ -405,7 +412,7 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
           const live = draft?.id === w.id ? draft : r;
           const dirs: [string, [number, number]][] = [["n", [0, -1]], ["s", [0, 1]], ["e", [1, 0]], ["w", [-1, 0]], ["nw", [-1, -1]], ["ne", [1, -1]], ["sw", [-1, 1]], ["se", [1, 1]]];
           return (
-            <div key={`rh-${w.id}`} className={cx("rh-box", resizing.current?.id === w.id && "active")} style={{ left: live.x, top: live.y, width: live.w, height: live.h, zIndex: (resizing.current?.id === w.id || draft?.id === w.id ? 900 : r.z) + 1 }}>
+            <div key={`rh-${w.id}`} className={cx("rh-box", resizing.current?.id === w.id && "active")} style={{ left: live.x, top: live.y, width: live.w, height: live.h, zIndex: (resizing.current?.id === w.id || draft?.id === w.id ? 900 : zOf(r.z)) + 1 }}>
               {dirs.map(([n, d]) => (
                 <div key={n} className={`rh rh-${n}`} data-dir={n} onPointerDown={onResizeDown(w.id, d)} onPointerMove={onResizeMove} onPointerUp={onResizeUp} onPointerCancel={onResizeUp} />
               ))}
@@ -462,7 +469,8 @@ function PhoneStack({ widgets, layout, editing, fullscreenId, actionsFor, viewpo
     <div className={cx("board phone", editing && "editing")} onPointerMove={onMove} onPointerUp={onUp}>
       {sorted.map((w) => {
         const fs = fullscreenId === w.id;
-        const h = phoneHeights[w.type];
+        // Calendar in Day or Week grows to the full day on a phone, so the page (not the grid) scrolls.
+        const h = w.type === "calendar" && w.config.view && w.config.view !== "agenda" ? undefined : phoneHeights[w.type];
         return (
           <WidgetFrame
             key={w.id}

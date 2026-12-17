@@ -121,3 +121,50 @@ test("phone: swiping over widgets (sticky notes included) scrolls the page; note
   await putDoc(page, "notes", (d) => { d.notes = []; });
   await ctx.close();
 });
+
+test("high saved z values never put a widget over the top bar or its Add widget menu", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await putDoc(page, "layout", (l) => {
+    const d = (l as ReturnType<typeof defaultLayout>).layouts.desktop;
+    d.find((i) => i.i === "notes")!.z = 62;
+    d.find((i) => i.i === "notebook")!.z = 70;
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Edit layout/ }).click();
+  await page.getByRole("button", { name: "Add widget" }).click();
+  // The menu item must be the topmost element where it is drawn (a real click would hit it).
+  const item = page.locator(".popover").getByRole("button", { name: "World clock", exact: true });
+  await item.scrollIntoViewIfNeeded();
+  const onTop = await item.evaluate((el) => { const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && el.contains(hit); });
+  expect(onTop).toBe(true);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /Edit layout/ }).click();
+  // Scrolled: the header stays above every widget.
+  await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(300);
+  const headerOnTop = await page.evaluate(() => { const h = document.querySelector(".app-header")!.getBoundingClientRect(); const hit = document.elementFromPoint(h.right - 60, h.top + h.height / 2); return !!hit?.closest(".app-header"); });
+  expect(headerOnTop).toBe(true);
+});
+
+test("phone: Calendar Day view does not trap the swipe; the page scrolls", async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext({ ...devices["iPhone 13"], baseURL });
+  const page = await ctx.newPage();
+  await putDoc(page, "layout", (l) => { (l as ReturnType<typeof defaultLayout>).widgets.find((w) => w.id === "calendar")!.config = { view: "day" }; });
+  await page.request.post("/api/calendar/sources", { data: { label: "Empty", url: "http://127.0.0.1:9/none.ics" } });
+  await page.goto("/");
+  const cal = page.locator('[data-wid="calendar"]');
+  await expect(cal.getByText("00:00")).toBeAttached();
+  const cdp = await ctx.newCDPSession(page);
+  const top = await cal.evaluate((w) => w.getBoundingClientRect().top + scrollY);
+  await page.evaluate((t) => scrollTo(0, t + 150), top);
+  await page.waitForTimeout(200);
+  const before = await page.evaluate(() => scrollY);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 200, y: 400 }] });
+  for (let i = 1; i <= 12; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 200, y: 400 - 25 * i }] }); await page.waitForTimeout(16); }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(before + 100);
+  const st = await (await page.request.get("/api/settings")).json();
+  for (const s of st.calendarSources) await page.request.delete(`/api/calendar/sources/${s.id}`);
+  await ctx.close();
+});
