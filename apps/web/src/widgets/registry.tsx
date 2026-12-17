@@ -1,0 +1,67 @@
+import type { WidgetType } from "@pd/shared";
+import {
+  CalendarDays, CalendarRange, Clock as ClockIcon, FileCode2, FolderKanban, Hourglass, Link2, ListChecks, NotebookPen, StickyNote, Timer as TimerIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { cfg, useWidget } from "../canvas/context";
+import { Segmented, Switch } from "../ui/ui";
+import { store, useDoc } from "../lib/store";
+import { Clock } from "./Clock";
+import { Calendar } from "./Calendar";
+import { Month } from "./Month";
+import { Tasks } from "./Tasks";
+import { QuickLinks } from "./QuickLinks";
+import { Notes } from "./Notes";
+import { Projects } from "./Projects";
+import { Journal } from "./Journal";
+import { Stopwatch, Timer, TimerSettings } from "./Timer";
+import { Notebook, NotebookSettings } from "./Notebook";
+
+export const widgetIcon: Record<WidgetType, LucideIcon> = {
+  clock: ClockIcon, calendar: CalendarDays, month: CalendarRange, tasks: ListChecks, quicklinks: Link2, notes: StickyNote,
+  projects: FolderKanban, journal: NotebookPen, timer: Hourglass, stopwatch: TimerIcon, notebook: FileCode2,
+};
+
+export function WidgetBody({ type }: { type: WidgetType }) {
+  switch (type) {
+    case "clock": return <Clock />;
+    case "calendar": return <Calendar />;
+    case "month": return <Month />;
+    case "tasks": return <Tasks />;
+    case "quicklinks": return <QuickLinks />;
+    case "notes": return <Notes />;
+    case "projects": return <Projects />;
+    case "journal": return <Journal />;
+    case "timer": return <Timer />;
+    case "stopwatch": return <Stopwatch />;
+    case "notebook": return <Notebook />;
+  }
+}
+
+/** Extra rows in a widget's settings popover. */
+export function WidgetSettingsExtra({ type }: { type: WidgetType }) {
+  const { widget, setConfig } = useWidget();
+  const settings = useDoc("settings");
+  switch (type) {
+    case "clock":
+      return (
+        <>
+          <div className="field"><span>Clock format</span>
+            <Segmented label="Clock format" value={settings.clock.hour12 ? "12" : "24"} onChange={(v) => store.update("settings", (s) => { s.clock.hour12 = v === "12"; })}
+              options={[{ value: "24", label: "24-hour" }, { value: "12", label: "12-hour" }]} />
+          </div>
+          <label className="row" style={{ fontSize: 13 }}><Switch checked={settings.clock.showSeconds} label="Show seconds" onChange={(v) => store.update("settings", (s) => { s.clock.showSeconds = v; })} />Show seconds</label>
+        </>
+      );
+    case "month":
+      return (
+        <div className="field"><span>Week starts on</span>
+          <Segmented label="Week starts on" value={cfg<string>(widget, "weekStart", "mon")} onChange={(v) => setConfig({ weekStart: v })}
+            options={[{ value: "mon", label: "Monday" }, { value: "sun", label: "Sunday" }]} />
+        </div>
+      );
+    case "timer": return <TimerSettings />;
+    case "notebook": return <NotebookSettings />;
+    default: return null;
+  }
+}

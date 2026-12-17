@@ -78,3 +78,24 @@ export function eventDayKeys(e: CalendarEvent, tz: string): string[] {
   for (let k = s; k <= end && out.length < 62; k = addDaysToKey(k, 1)) out.push(k);
   return out;
 }
+
+/** Events for [fromKey, toKey): served from the shared range when it covers them, so no extra request is made. */
+export function useEventsFor(fromKey: string, toKey: string, enabled = true) {
+  const tz = store.get("settings").timezone;
+  const shared = sharedRange(tz);
+  const inside = fromKey >= shared.from && toKey <= shared.to;
+  const r = useEvents(inside ? shared.from : fromKey, inside ? shared.to : toKey, enabled);
+  const events = r.events.filter((e) => eventDayKeys(e, tz).some((k) => k >= fromKey && k < toKey));
+  return { ...r, events };
+}
+
+export function sourceOf(id: string) {
+  return store.get("settings").calendarSources.find((s) => s.id === id);
+}
+export function sourceColorVar(id: string) {
+  const s = sourceOf(id);
+  return s ? `var(--source-${s.color})` : "var(--role-grey)";
+}
+export function sortEvents(list: CalendarEvent[], tz: string) {
+  return [...list].sort((a, b) => (a.allDay === b.allDay ? eventStartMs(a, tz) - eventStartMs(b, tz) : a.allDay ? -1 : 1));
+}

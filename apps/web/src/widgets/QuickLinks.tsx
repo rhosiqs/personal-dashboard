@@ -1,0 +1,146 @@
+import { useState, type DragEvent } from "react";
+import { sourceColors, type QuickLink, type QuickLinks as QL, type SourceColor } from "@pd/shared";
+import { Check, GripVertical, Link2, Pencil, Plus, Trash2 } from "lucide-react";
+import { useWidget } from "../canvas/context";
+import { HeaderActions } from "../canvas/WidgetFrame";
+import { store, useDoc } from "../lib/store";
+import { Confirm, Dialog, EmptyState } from "../ui/ui";
+import { cx, uid } from "../lib/util";
+
+type DragRef = { group: string; link: string } | null;
+
+function safeUrl(u: string) {
+  const t = u.trim();
+  if (!t) return "";
+  if (/^(https?:|mailto:)/i.test(t)) return t;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(t)) return ""; // javascript: and friends are refused
+  return `https://${t}`;
+}
+
+export function QuickLinks() {
+  const { width } = useWidget();
+  const doc = useDoc("quicklinks");
+  const [editing, setEditing] = useState(false);
+  const [edit, setEdit] = useState<{ group: string; link?: QuickLink } | null>(null);
+  const [drag, setDrag] = useState<DragRef>(null);
+  const [delGroup, setDelGroup] = useState<string | null>(null);
+  const groups = [...doc.groups].sort((a, b) => a.order - b.order);
+  const badgeOnly = width < 240;
+
+  const upd = (fn: (d: QL) => void) => store.update("quicklinks", fn);
+  const addGroup = () => upd((d) => { d.groups.push({ id: uid(), name: "New group", order: d.groups.length, links: [] }); });
+
+  const dropOn = (groupId: string, beforeLink?: string) => (e: DragEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    if (!drag) return;
+    upd((d) => {
+      const from = d.groups.find((g) => g.id === drag.group)!;
+      const link = from.links.find((l) => l.id === drag.link);
+      if (!link) return;
+      from.links = from.links.filter((l) => l.id !== drag.link);
+      const to = d.groups.find((g) => g.id === groupId)!;
+      const sorted = [...to.links].sort((a, b) => a.order - b.order);
+      const idx = beforeLink ? sorted.findIndex((l) => l.id === beforeLink) : -1;
+      sorted.splice(idx < 0 ? sorted.length : idx, 0, link);
+      sorted.forEach((l, i) => { l.order = i; });
+      to.links = sorted;
+      from.links.sort((a, b) => a.order - b.order).forEach((l, i) => { l.order = i; });
+    });
+    setDrag(null);
+  };
+
+  return (
+    <>
+      <HeaderActions>
+        <button className="icon-btn sm" aria-pressed={editing} aria-label={editing ? "Done editing links" : "Edit links"} title={editing ? "Done" : "Edit links"} onClick={() => setEditing((e) => !e)}>
+          {editing ? <Check size={16} /> : <Pencil size={16} />}
+        </button>
+      </HeaderActions>
+      {groups.length === 0 ? (
+        <EmptyState icon={<Link2 size={24} />} title="No links yet" help="Group the sites you open every day." action={<button className="btn" onClick={() => { addGroup(); setEditing(true); }}><Plus size={14} />Add group</button>} />
+      ) : (
+        <div className="scroll grow w-pad" style={{ display: "grid", gap: 10, alignContent: "start" }}>
+          {groups.map((g) => (
+            <section key={g.id} onDragOver={(e) => { if (drag) e.preventDefault(); }} onDrop={dropOn(g.id)}>
+              <div className="row" style={{ marginBottom: 6, minHeight: 20 }}>
+                {editing ? (
+                  <input className="input" style={{ height: 26, fontSize: 12 }} aria-label="Group name" value={g.name} maxLength={80}
+                    onChange={(e) => upd((d) => { d.groups.find((x) => x.id === g.id)!.name = e.target.value; })} />
+                ) : <span className="label grow">{g.name}</span>}
+                {editing && <>
+                  <button className="icon-btn sm" aria-label={`Add link to ${g.name}`} onClick={() => setEdit({ group: g.id })}><Plus size={14} /></button>
+                  <button className="icon-btn sm" aria-label={`Delete group ${g.name}`} onClick={() => setDelGroup(g.id)}><Trash2 size={14} /></button>
+                </>}
+              </div>
+              <div className={cx("links", badgeOnly && "badge-only")}>
+                {[...g.links].sort((a, b) => a.order - b.order).map((l) => (
+                  <div key={l.id} className={cx("qlink", drag?.link === l.id && "dragging")} draggable={editing}
+                    onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", l.id); setDrag({ group: g.id, link: l.id }); }}
+                    onDragEnd={() => setDrag(null)} onDragOver={(e) => { if (drag) e.preventDefault(); }} onDrop={dropOn(g.id, l.id)}>
+                    {editing && <GripVertical size={12} className="muted" aria-hidden />}
+                    {editing ? (
+                      <button className="qlink-a" onClick={() => setEdit({ group: g.id, link: l })} aria-label={`Edit ${l.title}`}>
+                        <Badge link={l} /><span className="ellipsis">{l.title}</span>
+                      </button>
+                    ) : (
+                      <a className="qlink-a" href={safeUrl(l.url) || undefined} target="_blank" rel="noopener noreferrer" title={l.title} aria-label={l.title}>
+                        <Badge link={l} />{!badgeOnly && <span className="ellipsis">{l.title}</span>}
+                      </a>
+                    )}
+                  </div>
+                ))}
+                {g.links.length === 0 && <span className="caption">{editing ? "Drop links here or add one." : "Empty group"}</span>}
+              </div>
+            </section>
+          ))}
+          {editing && <button className="btn small" style={{ justifySelf: "start" }} onClick={addGroup}><Plus size={14} />Add group</button>}
+        </div>
+      )}
+      {edit && <LinkDialog groupId={edit.group} link={edit.link} onClose={() => setEdit(null)} />}
+      {delGroup && <Confirm title="Delete this group?" text="The group and all its links are removed." confirmLabel="Delete"
+        onCancel={() => setDelGroup(null)} onConfirm={() => { upd((d) => { d.groups = d.groups.filter((g) => g.id !== delGroup); }); setDelGroup(null); }} />}
+    </>
+  );
+}
+
+function Badge({ link }: { link: QuickLink }) {
+  const text = link.badge || (link.title.trim()[0] ?? "?").toUpperCase();
+  return <span className="qbadge" aria-hidden style={{ background: link.color ? `var(--note-${link.color})` : "var(--line)" }}>{text}</span>;
+}
+
+function LinkDialog({ groupId, link, onClose }: { groupId: string; link?: QuickLink; onClose: () => void }) {
+  const [title, setTitle] = useState(link?.title ?? "");
+  const [url, setUrl] = useState(link?.url ?? "");
+  const [badge, setBadge] = useState(link?.badge ?? "");
+  const [color, setColor] = useState<SourceColor | undefined>(link?.color);
+  const valid = title.trim() && safeUrl(url);
+  const save = () => {
+    if (!valid) return;
+    store.update("quicklinks", (d) => {
+      const g = d.groups.find((x) => x.id === groupId)!;
+      const next: QuickLink = { id: link?.id ?? uid(), title: title.trim(), url: safeUrl(url), order: link?.order ?? g.links.length };
+      if (badge.trim()) next.badge = badge.trim().slice(0, 4);
+      if (color) next.color = color;
+      g.links = link ? g.links.map((l) => (l.id === link.id ? next : l)) : [...g.links, next];
+    });
+    onClose();
+  };
+  const remove = () => { store.update("quicklinks", (d) => { const g = d.groups.find((x) => x.id === groupId)!; g.links = g.links.filter((l) => l.id !== link!.id); }); onClose(); };
+  return (
+    <Dialog title={link ? "Edit link" : "Add link"} onClose={onClose} footer={<>
+      {link && <button className="btn" style={{ marginRight: "auto" }} onClick={remove}><Trash2 size={14} />Delete</button>}
+      <button className="btn" onClick={onClose}>Cancel</button>
+      <button className="btn primary" disabled={!valid} onClick={save}>Save</button>
+    </>}>
+      <label className="field"><span>Title</span><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} data-autofocus maxLength={200} /></label>
+      <label className="field"><span>URL</span><input className="input mono" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" maxLength={2048} /></label>
+      <label className="field"><span>Badge (emoji or up to 4 characters, optional)</span><input className="input" value={badge} onChange={(e) => setBadge(e.target.value)} maxLength={4} /></label>
+      <div className="field"><span>Colour (optional)</span>
+        <div className="row" style={{ flexWrap: "wrap" }}>
+          <button type="button" className={cx("swatch-btn", !color && "sel")} aria-pressed={!color} aria-label="No colour" style={{ background: "var(--line)" }} onClick={() => setColor(undefined)} />
+          {sourceColors.map((c) => <button key={c} type="button" className={cx("swatch-btn", color === c && "sel")} aria-pressed={color === c} aria-label={c} title={c} style={{ background: `var(--note-${c})` }} onClick={() => setColor(c)} />)}
+        </div>
+      </div>
+    </Dialog>
+  );
+}

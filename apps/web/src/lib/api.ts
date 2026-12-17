@@ -25,7 +25,8 @@ export async function api<T = unknown>(
   const text = await res.text();
   let data: unknown = undefined;
   try { data = text ? JSON.parse(text) : undefined; } catch { data = text; }
-  if (res.status === 401 && path !== "/api/login") onUnauthorized();
+  // Only the dashboard's own login gate means "sign in"; TickTick also answers 401 when not connected.
+  if (res.status === 401 && path !== "/api/login" && (data as { error?: string } | undefined)?.error === "login required") onUnauthorized();
   if (!res.ok) {
     const msg = (data as { error?: string } | undefined)?.error ?? `Request failed (${res.status})`;
     throw new ApiError(res.status, msg, data);

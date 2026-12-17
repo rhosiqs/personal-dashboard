@@ -103,7 +103,7 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
   const typeOf = useCallback((id: string) => layout.widgets.find((w) => w.id === id)?.type, [layout.widgets]);
   const visibleIds = new Set(widgets.map((w) => w.id));
   const items = layout.layouts[key].filter((it) => visibleIds.has(it.i));
-  const rects = useMemo(() => renderRects(items, s, typeOf), [items, s, typeOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rects = useMemo(() => renderRects(items, s, typeOf), [items, s, typeOf]);  
   const [draft, setDraftState] = useState<Draft | null>(null);
   const draftRef = useRef<Draft | null>(null);
   const setDraft = (u: Draft | null | ((d: Draft | null) => Draft | null)) => {

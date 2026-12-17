@@ -1,0 +1,238 @@
+import { useEffect, useState } from "react";
+import type { StopwatchState, TimerState } from "@pd/shared";
+import { Copy, Ellipsis, RotateCcw } from "lucide-react";
+import { cfg, useWidget } from "../canvas/context";
+import { useDoc } from "../lib/store";
+import { useNow } from "../lib/useNow";
+import { alerted, askNotificationPermission, chime, notify, primeAudio, putStopwatch, putTimer, useTimerSync } from "../lib/timers";
+import { fmtDuration, fmtTime } from "../lib/time";
+import { Popover } from "../ui/ui";
+import { copyText, cx } from "../lib/util";
+import { store } from "../lib/store";
+
+const idleTimer = (ms: number): TimerState => ({ label: "", status: "idle", durationMs: ms, dismissed: false });
+/** endsAt values this page saw while the timer was running: only those ring here. */
+const seenRunning = new Map<string, string>();
+
+export function Timer() {
+  useTimerSync();
+  const { widget, width, height, fullscreen } = useWidget();
+  const presets = cfg<number[]>(widget, "presets", [5, 15, 25, 50]);
+  const settings = useDoc("settings");
+  const state = useDoc("timers").timers[widget.id] ?? idleTimer(presets[0] * 60_000);
+  const now = useNow(state.status === "running" ? 250 : 1000);
+  const [menu, setMenu] = useState(false);
+  const [custom, setCustom] = useState(false);
+  const compact = width < 240 && !fullscreen;
+
+  const endsAt = state.endsAt ? new Date(state.endsAt).getTime() : 0;
+  const remaining = state.status === "running" ? endsAt - now : state.status === "paused" ? state.remainingMs ?? 0 : state.status === "finished" ? 0 : state.durationMs;
+  const finished = state.status === "finished" || (state.status === "running" && remaining <= 0);
+  const finishedAt = state.finishedAt ?? state.endsAt ?? "";
+  const key = `${widget.id}:${finishedAt}`;
+
+  if (state.status === "running" && remaining > 0 && state.endsAt) seenRunning.set(widget.id, state.endsAt);
+
+  // At zero: write "finished" once (idempotent across devices), chime, notify and flash on clients that saw it run.
+  useEffect(() => {
+    if (!finished || state.dismissed) return;
+    if (state.status === "running") void putTimer(widget.id, { ...state, status: "finished", finishedAt: state.endsAt, remainingMs: 0 });
+    const saw = seenRunning.get(widget.id) === (state.endsAt ?? finishedAt);
+    const recent = finishedAt && Date.now() + store.serverOffset - new Date(finishedAt).getTime() < 15_000;
+    if (!alerted.has(key) && (saw || recent)) {
+      alerted.add(key);
+      chime();
+      notify(widget.title || "Timer", state.label ? `${state.label}: time's up` : "Time's up");
+    }
+  }, [finished, state, widget.id, widget.title, key, finishedAt]);
+
+  const ringing = finished && !state.dismissed && alerted.has(key);
+  const set = (s: Partial<TimerState>) => void putTimer(widget.id, { ...state, ...s });
+  const start = (ms = state.durationMs) => {
+    primeAudio(); askNotificationPermission();
+    set({ status: "running", durationMs: ms, endsAt: new Date(store.now() + ms).toISOString(), remainingMs: undefined, finishedAt: undefined, dismissed: false });
+  };
+  const pause = () => set({ status: "paused", remainingMs: Math.max(0, remaining), endsAt: undefined });
+  const resume = () => { primeAudio(); set({ status: "running", endsAt: new Date(store.now() + (state.remainingMs ?? 0)).toISOString(), remainingMs: undefined }); };
+  const reset = () => set({ status: "idle", endsAt: undefined, remainingMs: undefined, finishedAt: undefined, dismissed: false });
+  const dismiss = () => set({ status: "idle", endsAt: undefined, remainingMs: undefined, finishedAt: undefined, dismissed: true });
+  const plus1 = () => {
+    if (state.status === "running" && !finished) set({ endsAt: new Date(endsAt + 60_000).toISOString(), durationMs: state.durationMs + 60_000 });
+    else if (state.status === "paused") set({ remainingMs: (state.remainingMs ?? 0) + 60_000, durationMs: state.durationMs + 60_000 });
+    else if (finished) start(60_000);
+    else set({ durationMs: state.durationMs + 60_000 });
+  };
+  const preset = (m: number) => set({ status: "idle", durationMs: m * 60_000, endsAt: undefined, remainingMs: undefined, finishedAt: undefined, dismissed: false });
+
+  const size = fullscreen ? Math.min(160, width / 5) : compact ? 34 : 40;
+  const progress = state.durationMs > 0 ? Math.min(1, Math.max(0, 1 - Math.max(0, remaining) / state.durationMs)) : 0;
+  const running = state.status === "running" && !finished;
+  const statusWord = ringing ? "TIME'S UP" : finished ? "FINISHED" : running ? "RUNNING" : state.status === "paused" ? "PAUSED" : "";
+
+  const presetChips = presets.map((m) => (
+    <button key={m} className="chip" disabled={running} aria-pressed={state.status === "idle" && state.durationMs === m * 60_000} onClick={() => preset(m)}>{m} m</button>
+  ));
+
+  return (
+    <div className={cx("timer-body", ringing && "ringing")} style={{ height: "100%", display: "flex", flexDirection: "column", justifyContent: fullscreen ? "center" : "flex-start", alignItems: fullscreen ? "center" : "stretch", padding: compact ? "0 10px 8px" : "0 12px 10px", gap: 6 }}>
+      <div className="row" style={{ alignItems: "baseline" }}>
+        <button className="digits mono" style={{ fontSize: size, lineHeight: 1.1 }} onClick={() => !running && setCustom(true)} aria-label={`Remaining ${fmtDuration(Math.max(0, remaining))}. ${running ? "" : "Click to set a custom time."}`} title={running ? undefined : "Set a custom time"}>
+          {fmtDuration(Math.max(0, Math.ceil(remaining / 1000) * 1000))}
+        </button>
+        <span className="grow" />
+        {!compact && statusWord && <span className="label" style={{ color: running || ringing ? (ringing ? "var(--ink)" : "var(--amber)") : undefined }}>{statusWord}</span>}
+      </div>
+      {!ringing && <div role="progressbar" aria-label="Elapsed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} className="bar" style={{ width: fullscreen ? "60vw" : undefined }}><div style={{ width: `${progress * 100}%` }} /></div>}
+      {state.label && !compact && <div className="caption ellipsis" style={{ fontSize: fullscreen ? 20 : 12, color: ringing ? "var(--ink)" : undefined }}>{state.label}</div>}
+      {finished && !state.dismissed && !ringing && <div className="caption">Finished at {fmtTime(new Date(finishedAt), settings.timezone, settings.clock.hour12)}</div>}
+      <div className="row" style={{ marginTop: "auto", gap: 4, flexWrap: "wrap", justifyContent: fullscreen ? "center" : undefined }}>
+        {finished && !state.dismissed ? (
+          <button className="btn primary grow" onClick={dismiss} style={{ justifyContent: "center" }}>Dismiss</button>
+        ) : (
+          <>
+            {!compact && height >= 150 && presetChips}
+            {(compact || height < 150) && (
+              <span style={{ position: "relative" }}>
+                <button className="icon-btn sm" aria-label="More timer options" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><Ellipsis size={16} /></button>
+                {menu && (
+                  <Popover onClose={() => setMenu(false)} style={{ bottom: 30, left: 0, width: 200 }} label="Timer options">
+                    <div className="row" style={{ flexWrap: "wrap", gap: 4, marginBottom: 6 }}>{presetChips}</div>
+                    <div className="menu">
+                      <button onClick={() => { plus1(); setMenu(false); }}>+1 min</button>
+                      <button onClick={() => { setCustom(true); setMenu(false); }} disabled={running}>Custom time…</button>
+                    </div>
+                    <LabelField state={state} onChange={(label) => set({ label })} />
+                  </Popover>
+                )}
+              </span>
+            )}
+            <span className="grow" />
+            <button className="icon-btn sm" aria-label="Reset timer" title="Reset" onClick={reset}><RotateCcw size={16} /></button>
+            {!compact && height >= 150 && <button className="btn small" onClick={plus1} aria-label="Add one minute">+1</button>}
+            {running ? <button className="btn small primary" onClick={pause}>Pause</button>
+              : state.status === "paused" ? <button className="btn small primary" onClick={resume}>Resume</button>
+                : <button className="btn small primary" onClick={() => start()} disabled={state.durationMs <= 0}>Start</button>}
+          </>
+        )}
+      </div>
+      {custom && <CustomTime initial={state.durationMs} onClose={() => setCustom(false)} onSet={(ms) => { preset(ms / 60_000); setCustom(false); }} />}
+    </div>
+  );
+}
+
+function LabelField({ state, onChange }: { state: TimerState; onChange: (v: string) => void }) {
+  const [v, setV] = useState(state.label);
+  return (
+    <label className="field" style={{ marginTop: 6 }}><span>Label</span>
+      <input className="input" value={v} maxLength={80} onChange={(e) => setV(e.target.value)} onBlur={() => v !== state.label && onChange(v)} onKeyDown={(e) => { if (e.key === "Enter") onChange(v); }} />
+    </label>
+  );
+}
+
+function CustomTime({ initial, onSet, onClose }: { initial: number; onSet: (ms: number) => void; onClose: () => void }) {
+  const [h, setH] = useState(Math.floor(initial / 3_600_000));
+  const [m, setM] = useState(Math.floor((initial % 3_600_000) / 60_000));
+  const [s, setS] = useState(Math.floor((initial % 60_000) / 1000));
+  const ms = ((h * 60 + m) * 60 + s) * 1000;
+  const num = (v: number, set: (n: number) => void, label: string, max: number) => (
+    <label className="field" style={{ width: 56 }}><span>{label}</span>
+      <input className="input mono" type="number" min={0} max={max} value={v} onChange={(e) => set(Math.max(0, Math.min(max, Number(e.target.value) || 0)))} onKeyDown={(e) => { if (e.key === "Enter" && ms > 0) onSet(ms); }} />
+    </label>
+  );
+  return (
+    <Popover onClose={onClose} style={{ left: 8, top: 4, width: 220 }} label="Custom time">
+      <div className="row" style={{ alignItems: "flex-end" }}>{num(h, setH, "h", 99)}{num(m, setM, "m", 59)}{num(s, setS, "s", 59)}</div>
+      <div className="row" style={{ justifyContent: "flex-end", marginTop: 8 }}>
+        <button className="btn small" onClick={onClose}>Cancel</button>
+        <button className="btn small primary" disabled={ms <= 0} onClick={() => onSet(ms)}>Set</button>
+      </div>
+    </Popover>
+  );
+}
+
+export function TimerSettings() {
+  const { widget, setConfig } = useWidget();
+  const presets = cfg<number[]>(widget, "presets", [5, 15, 25, 50]);
+  const [text, setText] = useState(presets.join(", "));
+  const state = useDoc("timers").timers[widget.id] ?? idleTimer(presets[0] * 60_000);
+  const savePresets = () => {
+    const list = text.split(/[,\s]+/).map(Number).filter((n) => Number.isFinite(n) && n > 0 && n <= 24 * 60).slice(0, 6);
+    if (list.length) setConfig({ presets: list });
+  };
+  return (
+    <>
+      <label className="field"><span>Presets (minutes, comma separated)</span>
+        <input className="input mono" value={text} onChange={(e) => setText(e.target.value)} onBlur={savePresets} onKeyDown={(e) => { if (e.key === "Enter") savePresets(); }} />
+      </label>
+      <LabelField state={state} onChange={(label) => void putTimer(widget.id, { ...state, label })} />
+    </>
+  );
+}
+
+// ---- Stopwatch -------------------------------------------------------------
+
+const idleSw = (): StopwatchState => ({ status: "idle", accumulatedMs: 0, laps: [] });
+
+export function Stopwatch() {
+  useTimerSync();
+  const { widget, width, height, fullscreen } = useWidget();
+  const state = useDoc("timers").stopwatches[widget.id] ?? idleSw();
+  const running = state.status === "running";
+  const now = useNow(running ? 50 : 1000);
+  const [menu, setMenu] = useState(false);
+  const compact = width < 240 && !fullscreen;
+  const elapsed = state.accumulatedMs + (running && state.startedAt ? Math.max(0, now - new Date(state.startedAt).getTime()) : 0);
+
+  const set = (s: Partial<StopwatchState>) => void putStopwatch(widget.id, { ...state, ...s });
+  const start = () => set({ status: "running", startedAt: new Date(store.now()).toISOString(), accumulatedMs: 0, laps: [] });
+  const pause = () => set({ status: "paused", accumulatedMs: elapsed, startedAt: undefined });
+  const resume = () => set({ status: "running", startedAt: new Date(store.now()).toISOString() });
+  const reset = () => set(idleSw());
+  const lap = () => set({ laps: [...state.laps, { totalMs: elapsed }] });
+
+  const laps = state.laps.map((l, i) => ({ n: i + 1, split: l.totalMs - (i ? state.laps[i - 1].totalMs : 0), total: l.totalMs })).reverse();
+  const copyLaps = async () => {
+    const md = ["| Lap | Lap time | Total |", "| ---: | ---: | ---: |", ...[...laps].reverse().map((l) => `| ${l.n} | ${fmtDuration(l.split, { hundredths: true })} | ${fmtDuration(l.total, { hundredths: true })} |`)].join("\n");
+    const ok = await copyText(md);
+    store.showToast({ text: ok ? "Laps copied as a Markdown table" : "Copy failed" });
+    setMenu(false);
+  };
+
+  const h = Math.floor(elapsed / 3_600_000), m = Math.floor((elapsed % 3_600_000) / 60_000), s = Math.floor((elapsed % 60_000) / 1000), cs = Math.floor((elapsed % 1000) / 10);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const big = fullscreen ? Math.min(140, width / 6) : compact ? 26 : 32;
+  const small = fullscreen ? Math.min(64, width / 13) : compact ? 14 : 16;
+  const showLaps = compact ? laps.slice(0, 1) : fullscreen ? laps : laps.slice(0, Math.max(1, Math.floor((height - 46 - 50 - 44) / 18)));
+
+  return (
+    <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: fullscreen ? "center" : "stretch", justifyContent: fullscreen ? "center" : "flex-start", padding: compact ? "0 10px 8px" : "0 12px 10px", gap: 4, minHeight: 0 }}>
+      <div className="mono" style={{ whiteSpace: "nowrap", lineHeight: 1.1 }} aria-label={`Elapsed ${fmtDuration(elapsed, { hundredths: true })}`}>
+        <span style={{ fontSize: big, fontWeight: 500 }}>{h > 0 ? `${h}:${p(m)}` : `${p(m)}`}</span>
+        <span style={{ fontSize: small, color: "var(--text-secondary)" }}>:{p(s)}.{p(cs)}</span>
+      </div>
+      <div className={cx(fullscreen ? "scroll" : undefined)} style={{ display: "grid", gap: 0, minHeight: 0, overflow: fullscreen ? undefined : "hidden", maxHeight: fullscreen ? "40vh" : undefined }}>
+        {showLaps.map((l) => (
+          <div key={l.n} className="mono caption ellipsis" style={{ fontSize: fullscreen ? 16 : 11, lineHeight: fullscreen ? "24px" : "18px" }}>
+            Lap {l.n} · {fmtDuration(l.split, { hundredths: true })}{!compact && <> · {fmtDuration(l.total, { hundredths: true })}</>}
+          </div>
+        ))}
+      </div>
+      <div className="row" style={{ marginTop: "auto", gap: 4, justifyContent: fullscreen ? "center" : undefined }}>
+        <span style={{ position: "relative" }}>
+          <button className="icon-btn sm" aria-label="More stopwatch options" aria-expanded={menu} onClick={() => setMenu((x) => !x)}><Ellipsis size={16} /></button>
+          {menu && (
+            <Popover onClose={() => setMenu(false)} style={{ bottom: 30, left: 0, width: 180 }} label="Stopwatch options">
+              <div className="menu"><button onClick={() => void copyLaps()} disabled={!laps.length}><Copy size={14} />Copy laps</button></div>
+            </Popover>
+          )}
+        </span>
+        <span className="grow" />
+        <button className="icon-btn sm" aria-label="Reset stopwatch" title="Reset" onClick={reset}><RotateCcw size={16} /></button>
+        <button className="btn small" onClick={lap} disabled={!running}>Lap</button>
+        {running ? <button className="btn small primary" onClick={pause}>Pause</button>
+          : state.status === "paused" ? <button className="btn small primary" onClick={resume}>Resume</button>
+            : <button className="btn small primary" onClick={start}>Start</button>}
+      </div>
+    </div>
+  );
+}
