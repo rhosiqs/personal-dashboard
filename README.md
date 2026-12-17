@@ -1,0 +1,81 @@
+# Personal Dashboard
+
+A single-user, self-hosted dashboard: React frontend and a small Node (Fastify) API in one Docker container, reached over Tailscale. Every piece of data is stored as JSON files on the server under `/data`; the browser stores nothing.
+
+Modules: Clock, Calendar (read-only, secret iCal URLs), Month, Tasks (TickTick, two-way), Quick links, Sticky notes, Project status, Journal, Timer, Stopwatch, Notebook.
+
+- What it does: [`SPEC.md`](SPEC.md). How it looks: [`DESIGN.md`](DESIGN.md).
+
+## Run it on the server
+
+Needs Docker with Compose, and Tailscale on the host.
+
+```sh
+git clone https://github.com/rhosiqs/personal-dashboard
+cd personal-dashboard
+cp .env.example .env        # fill in PUBLIC_URL and the TickTick app (see below)
+mkdir -p data && sudo chown 1000:1000 data
+docker compose up -d --build
+```
+
+The container listens on `127.0.0.1:8787` only. Publish it to your tailnet (not the internet):
+
+```sh
+tailscale serve --bg --https=443 http://127.0.0.1:8787
+tailscale serve status       # shows https://<machine>.<tailnet>.ts.net; use it as PUBLIC_URL
+```
+
+Do not use `tailscale funnel`. To stop publishing: `tailscale serve --https=443 off`.
+
+Update: `git pull && docker compose up -d --build`. The data in `./data` is untouched. Health: `curl http://127.0.0.1:8787/api/health`.
+
+The container runs as uid 1000 with a read-only root filesystem; `./data` must be writable by uid 1000.
+
+### Configuration
+
+All variables are listed in [`.env.example`](.env.example). `.env` is git-ignored.
+
+| Variable | Meaning |
+| --- | --- |
+| `PUBLIC_URL` | The tailnet URL the browser uses; builds the TickTick redirect |
+| `TICKTICK_CLIENT_ID`, `TICKTICK_CLIENT_SECRET`, `TICKTICK_REDIRECT_URI` | TickTick developer app. Copied into `data/secrets.json` on first boot; after that the copy there is used (Settings → TickTick can edit it) |
+| `ICAL_URLS` | Optional first-boot seed `Label\|URL,Label\|URL` |
+| `LOGIN_PASSWORD` | Optional; turns on the password gate on first boot, only the hash is kept |
+| `TZ`, `PORT`, `BIND`, `DATA_DIR` | Defaults `Asia/Taipei`, `8787`, `0.0.0.0` in the container, `/data` |
+
+### First-time setup
+
+1. **TickTick**: at developer.ticktick.com → Manage Apps, create an app, set its OAuth redirect URL to `PUBLIC_URL` + `/api/ticktick/auth/callback` exactly, put the client ID and secret in `.env`, start the dashboard, then Settings → TickTick → Connect TickTick.
+2. **Google calendars**: Google Calendar on the web → Settings → your calendar → Integrate calendar → copy **Secret address in iCal format**. In the dashboard: Settings → Calendar sources → Add source, paste, Test, Save source. Treat that address like a password.
+3. Optional: Settings → Security → Require a password.
+
+### Backup
+
+Settings → Backup → Export downloads one JSON file with every setting, all data **and all secrets** (calendar URLs, TickTick credentials and token, login hash). Keep it private. Import validates the file, shows a preview, asks for confirmation, writes a safety snapshot to `data/backups/`, then replaces everything. Restore last snapshot undoes an import.
+
+## TickTick: where the build differs from the spec's assumptions
+
+Checked against TickTick's Open API documentation at build time:
+
+- **No refresh token is documented.** The server stores one and uses it if TickTick ever returns one; otherwise, when calls start answering 401, the Tasks widget and Settings show **Reconnect TickTick**.
+- **No move endpoint is documented.** Moving a task to another list first tries `projectId` on the update call; if TickTick ignores it, the server re-creates the task in the target list and deletes the original (the task gets a new id).
+- **Inbox** is read through `GET /project/inbox/data`; its real id is taken from that response.
+- **Matrix rules**: the Open API does not expose the user's Eisenhower Matrix settings. The defaults (High → Urgent & Important, Medium → Not Urgent & Important, Low → Urgent & Not Important, None → Not Urgent & Not Important) are **unverified**; compare them with the Matrix in the TickTick app and adjust Settings → TickTick → Matrix rules.
+
+## Development
+
+Node 20+ is required. `.npmrc` sets `legacy-peer-deps` (npm 10 otherwise fails on vitest peer dependencies).
+
+```sh
+npm install
+npm run dev          # API on 127.0.0.1:8787 (data in ./data), Vite on :5173 with /api proxied
+npm run lint
+npm run typecheck
+npm test             # unit and API tests (vitest)
+npm run build        # web to apps/web/dist, server bundle to apps/server/dist
+npm run e2e          # Playwright smoke test against the built app; PW_CHANNEL=chrome uses installed Chrome
+```
+
+The smoke test uses every module, reloads, and checks that localStorage, sessionStorage, IndexedDB and cookies are empty.
+
+Notebook open tabs are view state shared by all devices; the last device to change them wins.
