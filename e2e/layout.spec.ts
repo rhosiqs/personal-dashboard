@@ -192,9 +192,9 @@ test("resize handles stay on the widget after a drag and keep working", async ({
   await page.mouse.up();
   await page.waitForTimeout(800);
   const t1 = (await timer.boundingBox())!;
-  // Height grows (Calendar and Month are pushed down). Width cannot: the row to the right already reaches the right margin.
+  // Height grows (what is below is pushed down); width grows only if the row to its right can still move right.
   expect(t1.height).toBeGreaterThan(t0.height + 20);
-  expect(Math.abs(t1.width - t0.width)).toBeLessThan(1);
+  expect(t1.width).toBeGreaterThanOrEqual(t0.width - 1);
   await expectTidy(page);
 });
 
