@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { defaultLayout } from "../packages/shared/src/defaults";
 
-// v1.4.0 (round 8 list).
+// v1.5.0 (round 8 list).
 async function putDoc(page: Page, name: string, fn: (d: Record<string, unknown>) => void) {
   const cur = await (await page.request.get(`/api/${name}`)).json();
   const d = name === "layout" ? defaultLayout() : structuredClone(cur);

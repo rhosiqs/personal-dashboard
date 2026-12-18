@@ -11,12 +11,14 @@ export type Config = {
   loginPassword?: string;
   webDir?: string;
   version: string;
+  /** Where the host's /proc, /sys and / are visible (Server status widget); default from HOST_PROC/HOST_SYS/HOST_ROOT. */
+  hostPaths?: { proc: string; sys: string; root: string };
   /** Upstream overrides for tests. */
   ticktickBase?: { auth: string; api: string };
   fetchImpl?: typeof fetch;
 };
 
-export const APP_VERSION = "1.4.0";
+export const APP_VERSION = "1.5.0";
 
 export function loadConfig(env = process.env): Config {
   const publicUrl = (env.PUBLIC_URL ?? "http://127.0.0.1:8787").replace(/\/$/, "");

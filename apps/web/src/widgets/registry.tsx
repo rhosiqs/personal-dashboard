@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import type { WidgetType } from "@pd/shared";
 import {
-  CalendarDays, CalendarRange, Clock as ClockIcon, FileCode2, FolderKanban, Globe, Hourglass, Link2, ListChecks, NotebookPen, StickyNote, Timer as TimerIcon,
+  CalendarDays, CalendarRange, Clock as ClockIcon, FileCode2, FolderKanban, Globe, Hourglass, Link2, ListChecks, NotebookPen, Server, StickyNote, Timer as TimerIcon,
   type LucideIcon,
 } from "lucide-react";
 import { cfg, useWidget } from "../canvas/context";
@@ -17,19 +17,21 @@ import { Notes } from "./Notes";
 import { Projects, ProjectsSettings } from "./Projects";
 import { Journal } from "./Journal";
 import { Stopwatch, Timer, TimerSettings } from "./Timer";
+import { ServerStatus } from "./ServerStatus";
 // The Notebook (CodeMirror) is the heaviest module: load it only when a Notebook widget is on the page.
 const Notebook = lazy(() => import("./Notebook").then((m) => ({ default: m.Notebook })));
 const NotebookSettings = lazy(() => import("./Notebook").then((m) => ({ default: m.NotebookSettings })));
 
 export const widgetIcon: Record<WidgetType, LucideIcon> = {
   clock: ClockIcon, calendar: CalendarDays, month: CalendarRange, tasks: ListChecks, quicklinks: Link2, notes: StickyNote,
-  projects: FolderKanban, journal: NotebookPen, timer: Hourglass, stopwatch: TimerIcon, notebook: FileCode2, worldclock: Globe,
+  projects: FolderKanban, journal: NotebookPen, timer: Hourglass, stopwatch: TimerIcon, notebook: FileCode2, worldclock: Globe, server: Server,
 };
 
 export function WidgetBody({ type }: { type: WidgetType }) {
   switch (type) {
     case "clock": return <Clock />;
     case "worldclock": return <WorldClock />;
+    case "server": return <ServerStatus />;
     case "calendar": return <Calendar />;
     case "month": return <Month />;
     case "tasks": return <Tasks />;

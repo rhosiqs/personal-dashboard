@@ -1,4 +1,4 @@
-import { DESKTOP_REF, TABLET_REF, minSizes, tabOf, tabsOf, type Layout, type LayoutItem, type WidgetType } from "@pd/shared";
+import { DESKTOP_REF, TABLET_REF, minSizes, newWidgetSizes, tabOf, tabsOf, type Layout, type LayoutItem, type WidgetType } from "@pd/shared";
 
 export type Mode = "desktop" | "tablet" | "phone";
 export const GAP = 16;
@@ -401,7 +401,7 @@ export function ensureItems(layout: Layout): Layout {
     for (const w of l.widgets) {
       if (!l.layouts[key].some((it) => it.i === w.id)) {
         const m = minSizes[w.type];
-        const size = { w: Math.max(m.w, 360), h: Math.max(m.h, 240) };
+        const size = newWidgetSizes[w.type] ?? { w: Math.max(m.w, 360), h: Math.max(m.h, 240) };
         // Only widgets on the same board tab take up room.
         const tab = tabOf(w, tabs);
         const spot = firstFreeSpot(l.layouts[key].filter((it) => { const o = l.widgets.find((x) => x.id === it.i); return o?.visible && tabOf(o, tabs) === tab; }), size.w, size.h, ref);

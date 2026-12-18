@@ -240,4 +240,26 @@
 /* Sticky notes: the grip on the right edge and corner sets the width; the height follows the text. */
 .note:not(.stacked) .note-grip { cursor: ew-resize; top: 0; height: auto; width: 8px; opacity: 1; background: transparent; }
 .note:not(.stacked) .note-grip:hover { background: color-mix(in srgb, var(--text) 18%, transparent); }
+
+/* ---- Server status ---- */
+.sys { height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; }
+.sys-host { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; min-height: 16px; }
+.sys-grid-tiles { display: grid; gap: 12px; align-items: start; }
+.sys-tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sys-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sys-swatch { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.sys-title { font-weight: 600; font-size: 13px; flex: 1; min-width: 0; }
+.sys-value { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.sys-netval { font-size: 12px; }
+.sys-sub { margin-top: -2px; }
+.sys-graph { display: block; width: 100%; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
+.sys-grid { stroke: var(--line); stroke-width: 1; opacity: .6; }
+.sys-facts { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.sys-cores { display: grid; grid-template-columns: repeat(auto-fit, minmax(10px, 1fr)); gap: 2px; }
+.sys-core { height: 8px; border-radius: 2px; }
+.sys-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.sys-bar > div { height: 100%; border-radius: 3px; }
+.sys-vol { display: grid; gap: 2px; font-size: 12px; }
+.sys-list { display: grid; gap: 2px; font-size: 12px; }
+.sys-temps { color: var(--text-secondary); }
 .swatch-btn.none.sel { border: 2px solid var(--amber); }

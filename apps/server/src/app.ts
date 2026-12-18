@@ -10,9 +10,10 @@ import { registerImageRoutes, removeUnusedImages } from "./routes/images.js";
 import { registerCalendarRoutes, registerTickTickRoutes } from "./routes/integrations.js";
 import { CalendarService } from "./calendar/service.js";
 import { TickTickClient } from "./ticktick/client.js";
+import { hostPathsFromEnv, SystemMonitor } from "./system/monitor.js";
 import { BackupService, backupFileName, buildBackup, WARNING } from "./backup/backup.js";
 
-export type App = { app: FastifyInstance; store: Store; calendar: CalendarService; ticktick: TickTickClient };
+export type App = { app: FastifyInstance; store: Store; calendar: CalendarService; ticktick: TickTickClient; system: SystemMonitor };
 
 export async function buildApp(cfg: Config, opts: { log?: (line: string) => void } = {}): Promise<App> {
   const store = new Store(cfg.dataDir, cfg.timezone);
@@ -32,6 +33,8 @@ export async function buildApp(cfg: Config, opts: { log?: (line: string) => void
   const log = opts.log ?? ((l: string) => process.stdout.write(`${l}\n`));
   app.addHook("onResponse", async (req, reply) => {
     const p = req.url.split("?")[0];
+    // The Server status widget polls every 2 s: log only its failures.
+    if (p === "/api/system" && reply.statusCode < 400) return;
     log(`${new Date().toISOString()} ${req.method} ${p} ${reply.statusCode} ${reply.elapsedTime.toFixed(0)}ms`);
   });
 
@@ -75,6 +78,14 @@ export async function buildApp(cfg: Config, opts: { log?: (line: string) => void
   const ticktick = new TickTickClient(store, cfg, cfg.fetchImpl);
   registerTickTickRoutes(app, store, ticktick);
 
+  // Host statistics (Server status widget). Sampling runs only while someone is looking.
+  const system = new SystemMonitor(cfg.hostPaths ?? hostPathsFromEnv());
+  app.get<{ Querystring: { since?: string } }>("/api/system", async (req, reply) => {
+    reply.header("cache-control", "no-store");
+    return system.get(Number(req.query.since) || 0);
+  });
+  app.addHook("onClose", async () => { system.stop(); });
+
   const backup = new BackupService(store, () => { calendar.clear(); ticktick.invalidate(); });
   app.get<{ Querystring: { secrets?: string } }>("/api/export", async (req, reply) => {
     const b = await buildBackup(store, { secrets: req.query.secrets !== "0" });
@@ -116,5 +127,5 @@ export async function buildApp(cfg: Config, opts: { log?: (line: string) => void
     });
   }
 
-  return { app, store, calendar, ticktick };
+  return { app, store, calendar, ticktick, system };
 }

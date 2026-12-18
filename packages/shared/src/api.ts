@@ -74,3 +74,20 @@ export type ImportPreview = {
     ticktickApp: boolean; ticktickToken: boolean; exportedAt: string; secretsOmitted?: boolean;
   };
 };
+
+/** One reading of the host server (Server status widget). Bytes, bytes per second, percent 0-100. */
+export type SystemSample = {
+  t: number;
+  host: { hostname: string; kernel: string; uptimeS: number; load: [number, number, number]; procs: number; threads: number };
+  cpu: { model: string; cores: number; threads: number; pct: number; perCore: number[]; mhz: number | null; tempC: number | null };
+  mem: { total: number; used: number; available: number; cached: number; swapTotal: number; swapUsed: number };
+  /** Physical disks with their mounted volumes. */
+  disks: { name: string; model: string; size: number; readBps: number; writeBps: number; busyPct: number; volumes: SystemVolume[] }[];
+  /** Mounted volumes whose disk could not be found. */
+  volumes: SystemVolume[];
+  net: { name: string; rxBps: number; txBps: number; rxTotal: number; txTotal: number; speedMbps: number | null }[];
+  fans: { chip: string; label: string; rpm: number }[];
+  temps: { chip: string; label: string; c: number }[];
+};
+export type SystemVolume = { mount: string; fs: string; total: number; used: number; avail: number };
+export type SystemStats = { intervalMs: number; samples: SystemSample[]; error?: string };
