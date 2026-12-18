@@ -37,7 +37,7 @@ test("dashboard loads, modules work, and the browser stores nothing", async ({ p
   const projects = page.getByRole("region", { name: "Project status" });
   await projects.getByRole("button", { name: "New project" }).first().click();
   await page.getByRole("dialog").getByLabel("Name").fill("Dashboard");
-  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await expect(projects.getByText("Dashboard", { exact: true })).toBeVisible();
 
   // Notebook

@@ -14,7 +14,7 @@ import { Month } from "./Month";
 import { Tasks } from "./Tasks";
 import { QuickLinks } from "./QuickLinks";
 import { Notes } from "./Notes";
-import { Projects } from "./Projects";
+import { Projects, ProjectsSettings } from "./Projects";
 import { Journal } from "./Journal";
 import { Stopwatch, Timer, TimerSettings } from "./Timer";
 // The Notebook (CodeMirror) is the heaviest module: load it only when a Notebook widget is on the page.
@@ -78,6 +78,7 @@ export function WidgetSettingsExtra({ type }: { type: WidgetType }) {
             options={[{ value: "mon", label: "Monday" }, { value: "sun", label: "Sunday" }]} />
         </div>
       );
+    case "projects": return <ProjectsSettings />;
     case "timer": return <TimerSettings />;
     case "worldclock": return <WorldClockSettings />;
     case "notebook": return <Suspense fallback={null}><NotebookSettings /></Suspense>;
