@@ -1,10 +1,12 @@
-import { useState } from "react";
-import { AlertCircle, Check, Expand, Loader2, Plus, Settings as SettingsIcon, Shrink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertCircle, Check, Expand, Loader2, Plus, Settings as SettingsIcon, Shapes, Shrink, X } from "lucide-react";
 import { togglePageFullscreen, usePageFullscreen } from "./pageFullscreen";
-import { defaultWidgetConfig, minSizes, widgetTitles, widgetTypes, type Layout, type WidgetType } from "@pd/shared";
+import { defaultWidgetConfig, elementKinds, tabOf, tabsOf, widgetTitles, widgetTypes, type Layout, type WidgetType } from "@pd/shared";
 import { store, useDoc, useStore } from "../lib/store";
-import { ensureItems, nearestFreeSpot, type Mode } from "../canvas/layoutMath";
-import { Popover } from "../ui/ui";
+import { ensureItems, placeOnTab, type Mode } from "../canvas/layoutMath";
+import { Confirm, Popover } from "../ui/ui";
+import { useActiveTab, setActiveTab } from "./tabs";
+import { elementLabels, insertElement, symbolGlyphs } from "../canvas/Elements";
 import { uid } from "../lib/util";
 import { linkProps } from "./router";
 import { widgetIcon } from "../widgets/registry";
@@ -18,12 +20,21 @@ export function SaveIndicator() {
 
 export function Header({ editing, setEditing, mode }: { editing: boolean; setEditing: (v: boolean) => void; mode: Mode }) {
   const [menu, setMenu] = useState(false);
+  const [insert, setInsert] = useState(false);
   const fs = usePageFullscreen();
+  const showTabsInFs = useDoc("settings").display.tabsInFullscreen ?? false;
   return (
     <header className="app-header">
       <h1>Dashboard</h1>
+      {(!fs || showTabsInFs) && <TabStrip editing={editing} />}
       <SaveIndicator />
       <span className="grow" />
+      {editing && mode !== "phone" && (
+        <span style={{ position: "relative" }}>
+          <button className="btn small" aria-expanded={insert} onClick={() => setInsert((m) => !m)}><Shapes size={14} />Insert</button>
+          {insert && <InsertMenu onClose={() => setInsert(false)} />}
+        </span>
+      )}
       {editing && (
         <span style={{ position: "relative" }}>
           <button className="btn small" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><Plus size={14} />Add widget</button>
@@ -43,24 +54,18 @@ export function Header({ editing, setEditing, mode }: { editing: boolean; setEdi
 
 function AddWidgetMenu({ onClose }: { onClose: () => void }) {
   const layout = useDoc("layout");
+  const tab = useActiveTab();
   const hidden = layout.widgets.filter((w) => !w.visible);
+  // A shown widget comes onto the tab shown now, at its old spot if free, else the nearest free spot.
   const show = (id: string) => store.update("layout", (l) => {
     l.widgets.find((w) => w.id === id)!.visible = true;
     const out = ensureItems(l);
-    // The restored position may be taken by now: move it to the nearest free spot.
-    for (const key of ["desktop", "tablet"] as const) {
-      const ref = key === "desktop" ? 1920 : 1024;
-      const it = out.layouts[key].find((x) => x.i === id);
-      const type = out.widgets.find((w) => w.id === id)!.type;
-      if (!it) continue;
-      const others = out.layouts[key].filter((x) => x.i !== id && out.widgets.find((w) => w.id === x.i)?.visible);
-      Object.assign(it, nearestFreeSpot(it, others, ref, minSizes[type].w));
-    }
+    placeOnTab(out, id, tab);
     return out;
   });
   const addNew = (type: WidgetType) => store.update("layout", (l: Layout) => {
     const n = l.widgets.filter((w) => w.type === type).length + 1;
-    l.widgets.push({ id: `${type}-${uid(8)}`, type, title: n > 1 ? `${widgetTitles[type]} ${n}` : widgetTitles[type], visible: true, collapsed: false, config: defaultWidgetConfig(type) });
+    l.widgets.push({ id: `${type}-${uid(8)}`, type, title: n > 1 ? `${widgetTitles[type]} ${n}` : widgetTitles[type], visible: true, collapsed: false, config: defaultWidgetConfig(type), tab });
     return ensureItems(l);
   });
   return (
@@ -87,6 +92,85 @@ function AddWidgetMenu({ onClose }: { onClose: () => void }) {
           const Icon = widgetIcon[t];
           return <button key={t} onClick={() => { addNew(t); onClose(); }}><Icon size={16} className="muted" aria-hidden />{widgetTitles[t]}</button>;
         })}
+      </div>
+    </Popover>
+  );
+}
+
+/** Board tabs in the top bar. Click switches, double-click renames, + adds; in Edit layout the shown tab has × to delete it. */
+function TabStrip({ editing }: { editing: boolean }) {
+  const layout = useDoc("layout");
+  const tabs = tabsOf(layout);
+  const active = useActiveTab();
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [del, setDel] = useState<string | null>(null);
+  const add = () => {
+    const id = `tab-${uid(6)}`;
+    store.update("layout", (l) => { l.tabs = [...tabsOf(l), { id, name: `Board ${tabsOf(l).length + 1}` }]; });
+    setActiveTab(id, tabs[0].id);
+    setRenaming(id);
+  };
+  const rename = (id: string, name: string) => store.update("layout", (l) => {
+    l.tabs = tabsOf(l).map((t) => (t.id === id ? { ...t, name: name.trim().slice(0, 40) || t.name } : t));
+  });
+  const remove = (id: string) => {
+    const rest = tabs.filter((t) => t.id !== id);
+    store.update("layout", (l) => {
+      const all = tabsOf(l);
+      // Widgets on the deleted tab are hidden (not deleted): Add widget lists them to bring back.
+      for (const w of l.widgets) if (tabOf(w, all) === id) { w.visible = false; w.tab = rest[0].id; }
+      l.elements = (l.elements ?? []).filter((e) => e.tab !== id);
+      l.tabs = all.filter((t) => t.id !== id);
+    });
+    setActiveTab(rest[0].id, rest[0].id);
+  };
+  const delTab = tabs.find((t) => t.id === del);
+  return (
+    <nav className="tab-strip" role="tablist" aria-label="Boards">
+      {tabs.map((t) => renaming === t.id ? (
+        <TabNameInput key={t.id} value={t.name} onDone={(v) => { if (v !== null) rename(t.id, v); setRenaming(null); }} />
+      ) : (
+        <span key={t.id} className={t.id === active ? "board-tab on" : "board-tab"}>
+          <button role="tab" aria-selected={t.id === active} title="Double-click to rename"
+            onClick={() => setActiveTab(t.id, tabs[0].id)} onDoubleClick={() => setRenaming(t.id)}>{t.name || "Untitled"}</button>
+          {editing && t.id === active && tabs.length > 1 && (
+            <button className="tab-x" aria-label={`Delete tab ${t.name}`} title="Delete tab" onClick={() => setDel(t.id)}><X size={10} /></button>
+          )}
+        </span>
+      ))}
+      <button className="tab-add" aria-label="Add board tab" title="Add board tab" onClick={add}><Plus size={12} /></button>
+      {delTab && <Confirm title={`Delete tab "${delTab.name}"?`} confirmLabel="Delete tab"
+        text="Its widgets are hidden, not deleted (bring them back with Add widget). Its text boxes, notes and shapes are deleted."
+        onCancel={() => setDel(null)} onConfirm={() => { remove(delTab.id); setDel(null); }} />}
+    </nav>
+  );
+}
+
+function TabNameInput({ value, onDone }: { value: string; onDone: (v: string | null) => void }) {
+  const [v, setV] = useState(value);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
+  return (
+    <input ref={ref} className="tab-input" aria-label="Tab name" value={v} maxLength={40} onChange={(e) => setV(e.target.value)}
+      onBlur={() => onDone(v)} onKeyDown={(e) => { if (e.key === "Enter") onDone(v); if (e.key === "Escape") onDone(null); }} />
+  );
+}
+
+/** Edit layout: add a free element (text box, sticky note, shape, line, arrow, symbol) to the tab shown now. */
+function InsertMenu({ onClose }: { onClose: () => void }) {
+  const tab = useActiveTab();
+  return (
+    <Popover float onClose={onClose} style={{ right: 0, top: 24, width: 240 }} label="Insert">
+      <div className="menu">
+        <div className="label" style={{ padding: "4px 10px" }}>Insert on this tab</div>
+        {elementKinds.filter((k) => k !== "symbol").map((k) => (
+          <button key={k} onClick={() => { insertElement(k, tab); onClose(); }}>{elementLabels[k]}</button>
+        ))}
+        <hr />
+        <div className="label" style={{ padding: "4px 10px" }}>Symbols</div>
+        <div className="sym-grid">
+          {symbolGlyphs.map((g) => <button key={g} aria-label={`Symbol ${g}`} onClick={() => { insertElement("symbol", tab, g); onClose(); }}>{g}</button>)}
+        </div>
       </div>
     </Popover>
   );

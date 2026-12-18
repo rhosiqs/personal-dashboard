@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { JournalEntry } from "@pd/shared";
-import { Copy, Download, NotebookPen, Plus, Search, X } from "lucide-react";
+import { Copy, Download, NotebookPen, Plus, Search, Trash2, X } from "lucide-react";
 import { cfg, useWidget } from "../canvas/context";
 import { store, useDoc } from "../lib/store";
 import { Markdown } from "../lib/markdown";
@@ -101,6 +101,7 @@ export function Journal() {
                   </label>
                   <button className="icon-btn sm" aria-label="Copy as Markdown" title="Copy as Markdown" onClick={() => void copy(e)}><Copy size={14} /></button>
                   <button className="icon-btn sm" aria-label="Download .md" title="Download .md" onClick={() => download(e)}><Download size={14} /></button>
+                  <button className="icon-btn sm" aria-label={`Delete entry ${e.title ?? ""}`.trim()} title="Delete entry" onClick={() => deleteEntry(e)}><Trash2 size={14} /></button>
                 </span>
               </div>
             ))}
@@ -226,4 +227,11 @@ function EntryEditor({ id, onClose, onCreated, isNew }: { id: string | null; onC
       </div>
     </div>
   );
+}
+
+/** Delete a saved entry from the server, with Undo in the toast for a few seconds. */
+function deleteEntry(e: JournalEntry) {
+  const copy = structuredClone(e);
+  store.update("journal", (d) => { d.entries = d.entries.filter((x) => x.id !== e.id); });
+  store.showToast({ text: "Entry deleted", ttl: 8000, action: { label: "Undo", run: () => { store.update("journal", (d) => { if (!d.entries.some((x) => x.id === copy.id)) d.entries.push(copy); }); store.dismissToast(); } } });
 }

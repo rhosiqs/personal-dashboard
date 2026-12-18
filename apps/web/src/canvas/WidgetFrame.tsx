@@ -21,6 +21,8 @@ export type FrameActions = {
   sendToBack: () => void;
   rename: (title: string) => void;
   remove?: () => void;
+  /** Board tabs this widget can move to (other than its own), and how to move it. */
+  moveTo?: { tabs: { id: string; name: string }[]; move: (tab: string) => void };
 };
 
 type Props = {
@@ -62,6 +64,7 @@ export function WidgetFrame({ widget, style, ctx, actions, className, children, 
     <div
       ref={frameRef}
       data-wid={widget.id}
+      data-type={widget.type}
       className={cx("widget", widget.collapsed && !ctx.fullscreen && "collapsed", ctx.fullscreen && "fullscreen", className)}
       style={style}
       onPointerDownCapture={onPointerDownCapture}
@@ -131,6 +134,15 @@ function WidgetMenu({ widget, actions, fit, close, ctx }: { widget: Widget; acti
         {free && <button onClick={() => { actions.bringToFront(); close(); }}>Bring to front</button>}
         {free && <button onClick={() => { actions.sendToBack(); close(); }}>Send to back</button>}
         <button onClick={() => { actions.hide(); close(); }}>Hide widget</button>
+        {actions.moveTo && actions.moveTo.tabs.length > 0 && (
+          <label className="field" style={{ padding: "4px 10px" }}>
+            <span>Move to tab</span>
+            <select className="select" aria-label="Move to tab" value="" onChange={(e) => { if (e.target.value) { actions.moveTo!.move(e.target.value); close(); } }}>
+              <option value="">Choose a tab…</option>
+              {actions.moveTo.tabs.map((t) => <option key={t.id} value={t.id}>{t.name || "Untitled"}</option>)}
+            </select>
+          </label>
+        )}
         {actions.remove && <button className="c-red" onClick={() => setConfirmRemove(true)}>Remove widget</button>}
       </div>
       {confirmRemove && <Confirm title={`Remove ${widget.title}?`} confirmLabel="Remove"

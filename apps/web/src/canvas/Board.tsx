@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { MoveableManagerInterface } from "react-moveable";
 import Moveable from "react-moveable";
-import { minSizes, type Layout, type LayoutItem, type Widget } from "@pd/shared";
+import { minSizes, tabOf, tabsOf, type Layout, type LayoutItem, type Widget } from "@pd/shared";
 import { store, useDoc } from "../lib/store";
 import { WidgetFrame, type FrameActions } from "./WidgetFrame";
-import { clampBox, dropPush, fitInPlace, pushDrop, GRID, pushResize, layoutKey, MARGIN, normalizeItems, overlaps, refWidth, renderRects, scaleFor, GAP, type Box, type Mode, type Rect } from "./layoutMath";
+import { placeOnTab, clampBox, dropPush, fitInPlace, pushDrop, GRID, pushResize, layoutKey, MARGIN, normalizeItems, overlaps, refWidth, renderRects, scaleFor, GAP, type Box, type Mode, type Rect } from "./layoutMath";
 import { WidgetBody } from "../widgets/registry";
 import { cx } from "../lib/util";
+import { useActiveTab } from "../app/tabs";
+import { ElementsLayer } from "./Elements";
 
 type Draft = { id: string; x: number; y: number; w: number; h: number };
 
@@ -52,11 +54,17 @@ export function Board({ mode, editing, viewport }: { mode: Mode; editing: boolea
     });
   }, []);
 
-  const visible = layout.widgets.filter((w) => w.visible);
-  const actionsFor = (w: Widget): FrameActions => makeActions(w, mode, () => toggleFullscreen(w.id));
+  const active = useActiveTab();
+  const tabs = tabsOf(layout);
+  // Only the widgets on the board tab shown now.
+  const visible = layout.widgets.filter((w) => w.visible && tabOf(w, tabs) === active);
+  const actionsFor = (w: Widget): FrameActions => ({
+    ...makeActions(w, mode, () => toggleFullscreen(w.id)),
+    moveTo: tabs.length > 1 ? { tabs: tabs.filter((t) => t.id !== active), move: (tab) => store.update("layout", (l) => { placeOnTab(l, w.id, tab); }) } : undefined,
+  });
 
   if (mode === "phone") return <PhoneStack widgets={visible} layout={layout} editing={editing} fullscreenId={fullscreenId} actionsFor={actionsFor} viewport={viewport} />;
-  return <FreeBoard mode={mode} layout={layout} widgets={visible} editing={editing} viewport={viewport} fullscreenId={fullscreenId} actionsFor={actionsFor} />;
+  return <FreeBoard mode={mode} layout={layout} widgets={visible} editing={editing} viewport={viewport} fullscreenId={fullscreenId} actionsFor={actionsFor} tab={active} />;
 }
 
 export function makeActions(w: Widget, mode: Mode, toggleFullscreen: () => void): FrameActions {
@@ -104,9 +112,9 @@ function setConfigFor(id: string) {
   });
 }
 
-function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, actionsFor }: {
+function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, actionsFor, tab }: {
   mode: Mode; layout: Layout; widgets: Widget[]; editing: boolean; viewport: number; fullscreenId: string | null;
-  actionsFor: (w: Widget) => FrameActions;
+  actionsFor: (w: Widget) => FrameActions; tab: string;
 }) {
   const key = layoutKey(mode);
   const ref = refWidth(mode);
@@ -162,7 +170,9 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
     return () => { window.removeEventListener("keydown", d); window.removeEventListener("keyup", d); };
   }, []);
 
-  const boardH = rects.reduce((m, r) => Math.max(m, r.y + (layout.widgets.find((w) => w.id === r.i)?.collapsed ? 46 : r.h)), 0) + 24 + (editing ? 240 : 0);
+  const tabElements = useMemo(() => (layout.elements ?? []).filter((e) => e.tab === tab), [layout.elements, tab]);
+  const elementsBottom = tabElements.reduce((m, e) => Math.max(m, e.y, e.y + e.h), 0);
+  const boardH = Math.max(elementsBottom, rects.reduce((m, r) => Math.max(m, r.y + (layout.widgets.find((w) => w.id === r.i)?.collapsed ? 46 : r.h)), 0)) + 24 + (editing ? 240 : 0);
 
   const snapGrid = (v: number) => Math.round(v / GRID) * GRID;
   const MARGIN_REF = MARGIN;
@@ -426,6 +436,7 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
             x {Math.round(draft.x / sx)}  y {Math.round(draft.y)} · {Math.round(draft.w)} × {Math.round(draft.h)}
           </div>
         )}
+        {!fullscreenId && <ElementsLayer elements={tabElements} kx={boardW / 1920} editing={editing} />}
         <div id="layout-live" className="sr-only" aria-live="polite" />
       </div>
     </div>

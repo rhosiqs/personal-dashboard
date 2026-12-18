@@ -40,7 +40,8 @@
 .m-titles { display: grid; gap: 1px; width: 100%; padding: 0 4px; font-size: 11px; line-height: 14px; text-align: left; }
 
 /* Tasks */
-.matrix { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 8px; align-items: start; }
+.matrix { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: start; }
+.matrix > .quad.unsorted .quad-body { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .matrix-2x2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .quad { background: var(--ink); border-radius: var(--radius-md); border: 2px solid transparent; min-width: 0; }
 .quad.unsorted { background: transparent; border: 1px dashed var(--line); }
@@ -73,13 +74,13 @@
 .notes-board { position: relative; flex: 1; min-height: 0; background: var(--ink); margin: 0 1px 1px; border-radius: 0 0 15px 15px; overflow-x: hidden; }
 .note { position: absolute; border-radius: var(--radius-sm); box-shadow: var(--shadow-overlay); color: var(--text); display: flex; flex-direction: column; overflow: hidden; touch-action: none; cursor: grab; }
 .note.editing { outline: 2px solid var(--amber); cursor: default; }
-.note-body { padding: 8px 10px; overflow: hidden; flex: 1; }
+.note-body { padding: 8px 10px; flex: 1; overflow-wrap: anywhere; }
 .note-body .md { font-size: 12px; line-height: 17px; }
 .note-body .md h1, .note-body .md h2 { font-size: 14px; line-height: 18px; margin: 0 0 4px; }
 .note-body .md h3, .note-body .md h4 { font-size: 13px; line-height: 17px; margin: 0 0 4px; }
 .note-body .md code { background: color-mix(in srgb, var(--role-grey) 22%, transparent); }
 .note-body .md pre { background: color-mix(in srgb, var(--role-grey) 22%, transparent); }
-.note-src { flex: 1; resize: none; border: 0; background: transparent; padding: 8px 10px; font: 400 12px/18px var(--font-mono); color: var(--text); outline: none; }
+.note-src { flex: 1; resize: none; field-sizing: content; min-height: 120px; border: 0; background: transparent; padding: 8px 10px; font: 400 12px/18px var(--font-mono); color: var(--text); outline: none; }
 .note-foot { display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
 .note-pin { position: absolute; top: 6px; right: 6px; color: var(--text-secondary); }
 .note-grip { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; opacity: .5; background: linear-gradient(135deg, transparent 50%, var(--text-secondary) 50%, transparent 60%, transparent 70%, var(--text-secondary) 70%, transparent 80%); }
@@ -193,3 +194,32 @@
 .notes-board.stacked { display: grid; gap: 8px; padding: 8px; align-content: start; }
 .note.stacked { position: relative; left: auto; top: auto; width: auto; height: auto; touch-action: auto; cursor: pointer; }
 .note.stacked .note-body { overflow: visible; }
+
+/* Readability (2026-12-18): Calendar, Month and Tasks read as a board from a distance:
+   high-contrast text (no muted greys) and heavier weights, time labels included. */
+:is([data-type="calendar"], [data-type="month"], [data-type="tasks"]) {
+  --text-secondary: var(--text);
+  --text-muted: color-mix(in srgb, var(--text) 80%, var(--surface));
+}
+:is([data-type="calendar"], [data-type="month"], [data-type="tasks"]) .w-body :is(.caption, .label, .task-meta, .mono) { font-weight: 600; }
+:is([data-type="calendar"], [data-type="month"], [data-type="tasks"]) .w-body .label { font-size: 11px; }
+[data-type="calendar"] .agenda-row .t { font-size: 13px; font-weight: 700; }
+[data-type="calendar"] .agenda-row .ellipsis { font-weight: 600 !important; }
+[data-type="calendar"] .tg-ev { font-size: 12px; line-height: 15px; font-weight: 600; }
+[data-type="calendar"] .tg-hour { font-size: 11px !important; font-weight: 700; }
+[data-type="month"] .m-cell .mono { font-size: 13px !important; font-weight: 700; }
+[data-type="tasks"] .task-title { font-weight: 650; font-size: 13.5px; }
+[data-type="tasks"] .task-meta { font-size: 12px; }
+[data-type="tasks"] .quad-head { font-weight: 700; font-size: 13px; }
+
+/* Inputs inside widgets draw their focus ring inside the box, so a scroll area's edge never clips it. */
+.w-body :is(.input, .textarea, .select):focus { outline-offset: -2px; }
+.w-body .j-editor { margin: 4px 2px 8px; }
+
+/* Clock: the current event sits in its own block, tinted with that event's calendar colour (--ev). */
+.clock-event { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 10px; text-align: center;
+  background: color-mix(in srgb, var(--ev) 22%, var(--surface)); border: 1px solid color-mix(in srgb, var(--ev) 60%, transparent); color: var(--text); }
+
+/* Sticky notes: the grip on the right edge and corner sets the width; the height follows the text. */
+.note:not(.stacked) .note-grip { cursor: ew-resize; top: 0; height: auto; width: 8px; opacity: 1; background: transparent; }
+.note:not(.stacked) .note-grip:hover { background: color-mix(in srgb, var(--text) 18%, transparent); }

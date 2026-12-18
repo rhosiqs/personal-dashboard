@@ -23,6 +23,8 @@ export function Month() {
   const [selected, setSelected] = useState(today);
   const [popDay, setPopDay] = useState<string | null>(null);
   const [detail, setDetail] = useState<CalendarEvent | null>(null);
+  /** The clicked day cell: its popups float next to it, outside the widget. */
+  const [anchor, setAnchor] = useState<Element | null>(null);
 
   const first = `${month}-01`;
   const lead = sundayFirst ? weekdayIndex(first) : (weekdayIndex(first) + 6) % 7;
@@ -75,7 +77,7 @@ export function Month() {
             <button key={k} role="gridcell" tabIndex={-1} aria-selected={k === selected}
               aria-label={`${k}${k === today ? ", today" : ""}, ${list.length} event${list.length === 1 ? "" : "s"}`}
               className={cx("m-cell", outside && "out", k === today && "today", k === selected && "sel")}
-              onClick={() => { select(k); setPopDay(k); }}>
+              onClick={(ev) => { select(k); setAnchor(ev.currentTarget); setPopDay(k); }}>
               <span className="mono" style={{ fontSize: 12 }}>{Number(k.slice(8))}</span>
               {fullscreen ? (
                 <span className="m-titles">
@@ -97,7 +99,7 @@ export function Month() {
         {!hasSources ? "No calendars set up" : selEvents.length === 0 ? "No events" : `${selEvents.length} event${selEvents.length === 1 ? "" : "s"} · ${selEvents.map((e) => e.title).join(", ")}`}
       </div>}
       {popDay && (
-        <Popover onClose={() => setPopDay(null)} label={`Events on ${popDay}`} style={{ left: 12, right: 12, top: 40, maxHeight: "calc(100% - 52px)", overflow: "auto" }}>
+        <Popover float anchor={anchor} onClose={() => setPopDay(null)} label={`Events on ${popDay}`} style={{ width: Math.min(360, document.documentElement.clientWidth - 16) }}>
           <div className="row" style={{ marginBottom: 4 }}>
             <span className="label grow">{popDay}</span>
             <button className="icon-btn sm" aria-label="Close" onClick={() => setPopDay(null)}><X size={16} /></button>
@@ -105,17 +107,17 @@ export function Month() {
           {(byDay.get(popDay) ?? []).length === 0 ? <div className="caption" style={{ padding: 6 }}>No events.</div> : (
             <div className="menu">
               {(byDay.get(popDay) ?? []).map((e) => (
-                <button key={e.uid + e.start} onClick={() => { setDetail(e); setPopDay(null); }} style={{ height: "auto", padding: "6px 8px" }}>
+                <button key={e.uid + e.start} onClick={() => { setDetail(e); setPopDay(null); }} style={{ height: "auto", padding: "6px 8px", minWidth: 0, maxWidth: "100%", alignItems: "flex-start" }}>
                   <span className="mono caption" style={{ width: 84, flex: "none" }}>{eventTimeText(e, tz, settings.clock.hour12)}</span>
-                  <span className="grow ellipsis">{e.title || "(No title)"}</span>
-                  <span className="row caption" style={{ gap: 4 }}><span className="dot" style={{ background: sourceColorVar(e.sourceId) }} />{sourceOf(e.sourceId)?.label}</span>
+                  <span className="grow" style={{ minWidth: 0, whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left" }}>{e.title || "(No title)"}</span>
+                  <span className="row caption" style={{ gap: 4, flex: "none" }}><span className="dot" style={{ background: sourceColorVar(e.sourceId) }} />{sourceOf(e.sourceId)?.label}</span>
                 </button>
               ))}
             </div>
           )}
         </Popover>
       )}
-      {detail && <EventDetail event={detail} onClose={() => setDetail(null)} width={fullscreen ? Math.min(window.innerWidth, 600) : width} />}
+      {detail && <EventDetail event={detail} anchor={anchor} onClose={() => setDetail(null)} />}
     </div>
   );
 }
