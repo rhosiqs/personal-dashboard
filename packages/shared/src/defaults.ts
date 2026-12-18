@@ -47,7 +47,7 @@ export function defaultWidgetConfig(type: WidgetType): Record<string, unknown> {
     case "calendar": return { view: "agenda" };
     case "month": return { weekStart: "mon" };
     case "tasks": return { view: null, listFilter: [], showCompletedToday: false };
-    case "projects": return { view: "board", archivedOpen: false };
+    case "projects": return { view: "board", collapsed: ["archived"], expanded: [], tagFilter: null };
     case "journal": return { filter: "all" };
     case "timer": return { presets: [5, 15, 25, 50] };
     case "notebook": return { preview: "source", showFiles: true };

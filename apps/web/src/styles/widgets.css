@@ -47,11 +47,10 @@
 .quad.unsorted { background: transparent; border: 1px dashed var(--line); }
 .quad-head { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px 8px 0 0; font: 600 12px/18px var(--font-sans); min-width: 0; }
 .quad-body { display: grid; gap: 6px; padding: 6px; align-content: start; }
-.quad.drop-red, .proj-col.drop-red { border-color: var(--role-red); background: var(--role-red-fill); }
-.quad.drop-blue, .proj-col.drop-blue { border-color: var(--role-blue); background: var(--role-blue-fill); }
-.quad.drop-amber, .proj-col.drop-amber { border-color: var(--role-amber); background: var(--role-amber-fill); }
-.quad.drop-grey, .proj-col.drop-grey { border-color: var(--role-grey); background: var(--role-grey-fill); }
-.proj-col.drop-green { border-color: var(--role-green); background: var(--role-green-fill); }
+.quad.drop-red { border-color: var(--role-red); background: var(--role-red-fill); }
+.quad.drop-blue { border-color: var(--role-blue); background: var(--role-blue-fill); }
+.quad.drop-amber { border-color: var(--role-amber); background: var(--role-amber-fill); }
+.quad.drop-grey { border-color: var(--role-grey); background: var(--role-grey-fill); }
 .drop-slot { border: 1px dashed var(--text-muted); border-radius: 8px; padding: 6px 8px; font-size: 11px; color: var(--text-secondary); }
 .task-card { display: flex; gap: 8px; align-items: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; min-width: 0; }
 .task-card[draggable="true"] { cursor: grab; }
@@ -87,11 +86,28 @@
 .note-palette { display: grid; grid-template-columns: repeat(4, 32px); gap: 8px; justify-content: center; }
 
 /* Project status */
-.proj-board { display: grid; gap: 8px; align-items: start; }
-.proj-col { background: var(--ink); border-radius: var(--radius-md); border: 2px solid transparent; min-width: 0; }
-.proj-card { display: grid; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px; cursor: grab; min-width: 0; }
+.proj-board { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.proj-col { flex: 1 1 180px; background: var(--ink); border-radius: var(--radius-md); border: 2px solid transparent; min-width: 0; }
+.proj-col.collapsed { flex: 0 1 150px; }
+.proj-col.collapsed .quad-head { border-radius: 8px; }
+.proj-card { display: grid; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px 6px 4px; cursor: grab; min-width: 0; }
 .proj-card.dragging { opacity: .5; }
-.proj-open { border: 0; background: transparent; color: var(--text); padding: 0; text-align: left; cursor: pointer; }
+.proj-title { display: flex; align-items: flex-start; gap: 2px; min-width: 0; }
+.proj-open { border: 0; background: transparent; color: var(--text); padding: 0; text-align: left; cursor: pointer; font: 600 13px/20px var(--font-sans); min-width: 0; overflow-wrap: anywhere; }
+.twisty { flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--text-secondary); border-radius: 4px; cursor: pointer; padding: 0; }
+.twisty:hover { background: var(--raised); color: var(--text); }
+.proj-details { display: grid; gap: 4px; padding-left: 22px; min-width: 0; }
+.proj-links { display: grid; gap: 2px; font-size: 11px; min-width: 0; }
+.proj-sec { display: grid; gap: 2px; }
+.proj-head { border-radius: 8px; padding-left: 2px; }
+.proj-row { display: grid; gap: 4px; padding: 3px 4px 3px 0; border-radius: 8px; min-width: 0; }
+.proj-row:hover { background: var(--raised); }
+.proj-tags { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 60%; }
+.proj-filter { flex-wrap: wrap; gap: 4px; }
+.tag-btn { border: 0; cursor: pointer; }
+.tag-btn.on { outline: 2px solid var(--text); outline-offset: 1px; }
+.proj-status-edit { display: grid; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.swatch-btn.none { background: transparent; border: 1px dashed var(--line); color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; }
 .proj-desc .md { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
 
 /* Journal */
@@ -245,3 +261,4 @@
 .sys-vol { display: grid; gap: 2px; font-size: 12px; }
 .sys-list { display: grid; gap: 2px; font-size: 12px; }
 .sys-temps { color: var(--text-secondary); }
+.swatch-btn.none.sel { border: 2px solid var(--amber); }
