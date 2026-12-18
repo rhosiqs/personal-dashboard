@@ -8,6 +8,7 @@ import {
 import { docFiles, zodIssues, type Store } from "../store/store.js";
 import { fsyncDir, writeTmp } from "../store/atomic.js";
 import { APP_VERSION } from "../config.js";
+import { imagesDir } from "../routes/images.js";
 
 export const FORMAT = "personal-dashboard-backup";
 export const FORMAT_VERSION = 1;
@@ -33,6 +34,11 @@ export async function buildBackup(store: Store) {
   for (const f of index.files) {
     try { files[f.id] = await store.readNotebookFile(f.id); } catch { files[f.id] = ""; }
   }
+  // Board images used by the layout, as base64.
+  const images: Record<string, string> = {};
+  for (const name of new Set((store.get("layout").elements ?? []).map((e) => e.image).filter((x): x is string => !!x))) {
+    try { images[name] = (await fs.readFile(path.join(imagesDir(store), name))).toString("base64"); } catch { /* missing file: skip */ }
+  }
   const data = {
     settings: store.get("settings"),
     layout: store.get("layout"),
@@ -42,6 +48,7 @@ export async function buildBackup(store: Store) {
     journal: store.get("journal"),
     timers: store.get("timers"),
     notebook: { index, files },
+    ...(Object.keys(images).length ? { images } : {}),
   };
   const secrets = store.getSecrets();
   const tz = data.settings.timezone;
@@ -202,7 +209,8 @@ export class BackupService {
   private async writeAll(b: Backup, keepRevs = false) {
     const s = this.store;
     const run = async () => {
-      const docs = { ...b.data, notebook: b.data.notebook.index } as unknown as DocMap;
+      const { images: _images, ...rest } = b.data;
+      const docs = { ...rest, notebook: b.data.notebook.index } as unknown as DocMap;
       const tmps: [string, string][] = [];
       const next = {} as DocMap;
       for (const name of docNames) {
@@ -217,10 +225,17 @@ export class BackupService {
         const file = s.notebookFilePath(id);
         nbFiles.push([await writeTmp(file, text), file]);
       }
+      const imgFiles: [string, string][] = [];
+      const imgDir = imagesDir(s);
+      await fs.mkdir(imgDir, { recursive: true });
+      for (const [name, b64] of Object.entries(b.data.images ?? {})) {
+        const file = path.join(imgDir, name);
+        imgFiles.push([await writeTmp(file, Buffer.from(b64, "base64")), file]);
+      }
       const secrets: Secrets = b.secrets;
       const secTmp = await writeTmp(s.secretsPath, JSON.stringify(secrets, null, 2), 0o600);
 
-      for (const [tmp, file] of [...nbFiles, ...tmps]) await fs.rename(tmp, file);
+      for (const [tmp, file] of [...imgFiles, ...nbFiles, ...tmps]) await fs.rename(tmp, file);
       await fs.rename(secTmp, s.secretsPath);
       // Remove notebook files that are not part of the import.
       const keep = new Set(Object.keys(b.data.notebook.files).map((id) => `${id}.txt`));

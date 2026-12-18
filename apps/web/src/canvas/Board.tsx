@@ -8,7 +8,7 @@ import { placeOnTab, clampBox, dropPush, fitInPlace, pushDrop, GRID, pushResize,
 import { WidgetBody } from "../widgets/registry";
 import { cx } from "../lib/util";
 import { useActiveTab } from "../app/tabs";
-import { ElementsLayer } from "./Elements";
+import { addImageFiles, ElementsLayer } from "./Elements";
 
 type Draft = { id: string; x: number; y: number; w: number; h: number };
 
@@ -345,12 +345,41 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
     return rr?.find((r) => r.i === draft.id) ?? null;
   }, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Whiteboard-style images: drop image files on the board, or paste one (not while typing in a field).
+  const [dropping, setDropping] = useState(false);
+  const kxEl = boardW / 1920;
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, [contenteditable=true], .cm-editor")) return;
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+      if (!files.length) return;
+      e.preventDefault();
+      void addImageFiles(files, tab, kxEl);
+    };
+    window.addEventListener("paste", paste);
+    return () => window.removeEventListener("paste", paste);
+  }, [tab, kxEl]);
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
+  const dropProps = {
+    onDragOver: (e: React.DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; if (!dropping) setDropping(true); },
+    onDragLeave: (e: React.DragEvent) => { if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false); },
+    onDrop: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setDropping(false);
+      const r = boardRef.current!.getBoundingClientRect();
+      void addImageFiles(Array.from(e.dataTransfer.files), tab, kxEl, { x: (e.clientX - r.left) / kxEl, y: e.clientY - r.top });
+    },
+  };
+
   // Too narrow for this free layout even at its smallest scale: one column, like a phone.
   if (!computed) return <PhoneStack widgets={widgets} layout={layout} editing={editing} fullscreenId={fullscreenId} actionsFor={actionsFor} viewport={viewport} />;
 
   return (
     <div className="board-wrap">
-      <div ref={boardRef} className={cx("board", editing && "editing")} style={{ width: boardW, height: boardH }}>
+      <div ref={boardRef} className={cx("board", editing && "editing", dropping && "dropping")} style={{ width: boardW, height: boardH }} {...dropProps}>
+        {dropping && <div className="drop-hint" aria-hidden>Drop images to add them to this board</div>}
         {widgets.map((w) => {
           const r = rects.find((x) => x.i === w.id);
           if (!r) return null;
@@ -436,7 +465,7 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
             x {Math.round(draft.x / sx)}  y {Math.round(draft.y)} · {Math.round(draft.w)} × {Math.round(draft.h)}
           </div>
         )}
-        {!fullscreenId && <ElementsLayer elements={tabElements} kx={boardW / 1920} editing={editing} />}
+        {!fullscreenId && <ElementsLayer elements={tabElements} kx={kxEl} editing={editing} />}
         <div id="layout-live" className="sr-only" aria-live="polite" />
       </div>
     </div>

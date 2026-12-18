@@ -6,7 +6,7 @@ import { store, useDoc, useStore } from "../lib/store";
 import { ensureItems, placeOnTab, type Mode } from "../canvas/layoutMath";
 import { Confirm, Popover } from "../ui/ui";
 import { useActiveTab, setActiveTab } from "./tabs";
-import { elementLabels, insertElement, symbolGlyphs } from "../canvas/Elements";
+import { addImageFiles, elementLabels, insertElement, symbolGlyphs } from "../canvas/Elements";
 import { uid } from "../lib/util";
 import { linkProps } from "./router";
 import { widgetIcon } from "../widgets/registry";
@@ -163,9 +163,14 @@ function InsertMenu({ onClose }: { onClose: () => void }) {
     <Popover float onClose={onClose} style={{ right: 0, top: 24, width: 240 }} label="Insert">
       <div className="menu">
         <div className="label" style={{ padding: "4px 10px" }}>Insert on this tab</div>
-        {elementKinds.filter((k) => k !== "symbol").map((k) => (
+        {elementKinds.filter((k) => k !== "symbol" && k !== "image").map((k) => (
           <button key={k} onClick={() => { insertElement(k, tab); onClose(); }}>{elementLabels[k]}</button>
         ))}
+        <label className="menu-file">
+          Image… <span className="caption">(or drop / paste on the board)</span>
+          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden aria-label="Add image"
+            onChange={(e) => { const files = Array.from(e.target.files ?? []); onClose(); const bw = document.querySelector(".board")?.clientWidth ?? 1920; void addImageFiles(files, tab, bw / 1920); }} />
+        </label>
         <hr />
         <div className="label" style={{ padding: "4px 10px" }}>Symbols</div>
         <div className="sym-grid">

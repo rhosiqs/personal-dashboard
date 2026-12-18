@@ -6,6 +6,7 @@ import type { Config } from "./config.js";
 import { Store } from "./store/store.js";
 import { registerAuth, seedLogin } from "./auth.js";
 import { registerDocRoutes } from "./routes/docs.js";
+import { registerImageRoutes, removeUnusedImages } from "./routes/images.js";
 import { registerCalendarRoutes, registerTickTickRoutes } from "./routes/integrations.js";
 import { CalendarService } from "./calendar/service.js";
 import { TickTickClient } from "./ticktick/client.js";
@@ -62,6 +63,10 @@ export async function buildApp(cfg: Config, opts: { log?: (line: string) => void
 
   registerAuth(app, store, cfg);
   registerDocRoutes(app, store, cfg);
+  await registerImageRoutes(app, store);
+  // Board images no element uses any more are removed a day later (at start-up and daily).
+  void removeUnusedImages(store).catch(() => undefined);
+  setInterval(() => { void removeUnusedImages(store).catch(() => undefined); }, 24 * 3600_000).unref();
 
   const calendar = new CalendarService(store, cfg.fetchImpl);
   await calendar.seed(cfg.icalSeed);
@@ -79,7 +84,7 @@ export async function buildApp(cfg: Config, opts: { log?: (line: string) => void
     return JSON.stringify(b, null, 2);
   });
   app.get("/api/backup/info", async () => ({ warning: WARNING, lastSnapshot: await backup.lastSnapshot() }));
-  app.post("/api/import/preview", { bodyLimit: 50 * 1024 * 1024 }, async (req) => backup.preview(req.body));
+  app.post("/api/import/preview", { bodyLimit: 300 * 1024 * 1024 }, async (req) => backup.preview(req.body));
   app.post<{ Body: { token?: string } }>("/api/import/apply", async (req, reply) => {
     try {
       return { ok: true, ...(await backup.apply(req.body?.token ?? "")) };
