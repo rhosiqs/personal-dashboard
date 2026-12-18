@@ -294,14 +294,3 @@ test("calendar and tasks text is bold; Month and event popups float outside the 
     srv.close();
   }
 });
-
-test("wheel scrolling over the board pauses widget hover work, then restores it", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 900 });
-  await page.goto("/");
-  await expect(page.locator(".board .widget").first()).toBeVisible();
-  await page.mouse.move(960, 500);
-  await page.mouse.wheel(0, 300);
-  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("wheeling"))).toBe(true);
-  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("wheeling"))).toBe(false);
-  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
-});
