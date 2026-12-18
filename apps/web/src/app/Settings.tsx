@@ -97,6 +97,9 @@ function General() {
       <Row label="Board tabs in full screen" help="Show the tab strip in the top bar while the page is in full screen (F11).">
         <Switch checked={s.display?.tabsInFullscreen ?? false} label="Board tabs in full screen" onChange={(v) => setS((d) => { d.display = { ...d.display, tabsInFullscreen: v }; })} />
       </Row>
+      <Row label="Panel titles" help="Hide the title in every panel's header. The panel buttons stay.">
+        <Switch checked={!(s.display?.hideTitles ?? false)} label="Show panel titles" onChange={(v) => setS((d) => { d.display = { ...d.display, hideTitles: !v }; })} />
+      </Row>
       <Row label="Clock format">
         <Segmented label="Clock format" value={s.clock.hour12 ? "12" : "24"} onChange={(v) => setS((d) => { d.clock.hour12 = v === "12"; })}
           options={[{ value: "24", label: "24-hour" }, { value: "12", label: "12-hour" }]} />
@@ -457,6 +460,7 @@ function Backup() {
       <Card title="Export">
         <div className="row" style={{ flexWrap: "wrap", alignItems: "stretch" }}>
           <a className="btn primary" href="/api/export" download><Download size={14} />Export backup</a>
+          <a className="btn" href="/api/export?secrets=0" download title="No tokens, TickTick ID/secret, calendar URLs or login hash"><Download size={14} />Export without secrets</a>
           <div className="banner warn grow" style={{ minWidth: 260 }}><Lock size={16} /><span>{info?.warning ?? "This file contains secrets. Anyone who has it can read your calendars and change your TickTick tasks. Keep it private."}</span></div>
         </div>
         <div className="caption" style={{ marginTop: 8 }}>Every setting, all data and all secrets (calendar addresses, TickTick credentials and token, login hash). Live tasks and events stay in TickTick and Google.</div>
@@ -484,7 +488,7 @@ function Backup() {
                 <div key={k as string} className="tile"><div className="mono" style={{ fontSize: 17 }}>{v}</div><div className="caption">{k}</div></div>
               ))}
             </div>
-            <div style={{ fontSize: 13 }}>{sm.calendarUrls} calendar URL{sm.calendarUrls === 1 ? "" : "s"}{sm.ticktickApp ? ", TickTick app credentials" : ""}{sm.ticktickToken ? " and token" : ""} included.</div>
+            <div style={{ fontSize: 13 }}>{sm.secretsOmitted ? "No secrets in this file: this server keeps its own calendar addresses, TickTick connection and login." : <>{sm.calendarUrls} calendar URL{sm.calendarUrls === 1 ? "" : "s"}{sm.ticktickApp ? ", TickTick app credentials" : ""}{sm.ticktickToken ? " and token" : ""} included.</>}</div>
             <div className="row"><button className="btn" onClick={() => setPreview(null)}>Cancel</button><button className="btn danger" onClick={() => setConfirm("import")}>Replace current data…</button></div>
           </div>
         )}

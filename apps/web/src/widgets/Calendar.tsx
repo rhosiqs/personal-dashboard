@@ -8,7 +8,7 @@ import { useNow, useToday } from "../lib/useNow";
 import {
   eventDayKeys, eventEndMs, eventStartMs, refreshCalendar, sortEvents, sourceColorVar, sourceOf, useEventsFor,
 } from "../lib/calendar";
-import { addDaysToKey, dateKeyInZone, fmtDayHeader, keyToDate, partsInZone, weekdayIndex } from "../lib/time";
+import { addDaysToKey, dateKeyInZone, fmtDayHeader, fmtMonthDay, keyToDate, partsInZone, weekdayIndex } from "../lib/time";
 import { EmptyState, Segmented } from "../ui/ui";
 import { cx } from "../lib/util";
 import { EventDetail, eventTimeText } from "./EventDetail";
@@ -122,7 +122,7 @@ function Agenda({ events, from, days, today, onPick, hour12, showEmpty }: {
       {groups.map((g) => (
         <section key={g.key} style={{ marginBottom: 10 }}>
           <div className="row" style={{ gap: 6, margin: "4px 0" }}>
-            <span className="label">{fmtDayHeader(g.key)}</span>
+            <span className="label date">{fmtDayHeader(g.key)}</span>
             {g.key === today && <span className="pill" style={{ background: "var(--navy)", color: "var(--text)", height: 16, fontSize: 10 }}>TODAY</span>}
           </div>
           {g.list.length === 0 && <div className="caption" style={{ padding: "2px 0 4px" }}>No events</div>}
@@ -187,7 +187,7 @@ function TimeGrid({ days, events, today, hourPx, onPick, selected }: {
     <div className="grow" style={{ display: "flex", flexDirection: "column", minHeight: 0, padding: "0 12px 12px" }}>
       {multi && (
         <div className="tg-row" style={{ paddingLeft: 40 }}>
-          {days.map((k) => <div key={k} className={cx("label tg-dayhead", k === today && "today")}>{fmtDayHeader(k).split(" ").slice(0, 2).join(" ")}</div>)}
+          {days.map((k) => <div key={k} className={cx("label date tg-dayhead", k === today && "today")}>{days.length > 1 ? `${fmtDayHeader(k).split(",")[0]} ${fmtMonthDay(k)}` : fmtDayHeader(k)}</div>)}
         </div>
       )}
       {anyAllDay && (

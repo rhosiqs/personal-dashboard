@@ -201,7 +201,7 @@ function dueInfo(t: TTTask, tz: string, hour12: boolean, now: number) {
   const key = dateKeyInZone(d, tz);
   const overdue = t.status === "open" && (key < today || (!t.isAllDay && d.getTime() < now));
   const dayText = key === today ? "Today" : key === addDaysToKey(today, 1) ? "Tomorrow" : key === addDaysToKey(today, -1) ? "Yesterday"
-    : new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short" }).format(d);
+    : new Intl.DateTimeFormat("en-US", { timeZone: tz, day: "numeric", month: "short" }).format(d);
   const text = t.isAllDay ? dayText : `${dayText} ${fmtTime(d, tz, hour12)}`;
   return { key, overdue, text };
 }

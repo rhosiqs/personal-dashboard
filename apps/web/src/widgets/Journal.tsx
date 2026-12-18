@@ -82,7 +82,7 @@ export function Journal() {
         {days.map((d) => (
           <section key={d.key} style={{ marginBottom: 8 }}>
             <div className="row" style={{ margin: "6px 0 4px" }}>
-              <span className="label">{fmtDayHeader(d.key)}</span>
+              <span className="label date">{fmtDayHeader(d.key)}</span>
               <span className="grow" style={{ borderTop: "1px solid var(--line)" }} />
               <button className="icon-btn sm" aria-label={`Download day ${d.key}`} title="Download day" onClick={() => downloadDay(d.key)}><Download size={14} /></button>
             </div>

@@ -80,8 +80,8 @@ export function WidgetFrame({ widget, style, ctx, actions, className, children, 
         aria-label={editing ? `${title}: drag to move, arrow keys nudge, Alt+arrows resize` : undefined}
       >
         {editing && <GripVertical size={16} className="w-icon" aria-hidden />}
-        <Icon size={16} strokeWidth={1.75} className="w-icon" aria-hidden />
-        <span className="w-title ellipsis grow">{title}</span>
+        {!settings.display.hideTitles && <Icon size={16} strokeWidth={1.75} className="w-icon" aria-hidden />}
+        <span className="w-title ellipsis grow">{settings.display.hideTitles ? "" : title}</span>
         <span ref={setActionsEl} className="row" style={{ gap: 2 }} onPointerDown={(e) => e.stopPropagation()} />
         {editing ? (
           <button className="icon-btn sm" aria-label={`Hide ${title}`} title={`Hide ${title}`} onPointerDown={(e) => e.stopPropagation()} onClick={actions.hide}><EyeOff size={16} /></button>

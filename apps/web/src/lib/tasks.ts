@@ -24,7 +24,15 @@ let seq = 0;
 /** Number of local changes in flight; a poll result that started before one finished is ignored. */
 let mutating = 0;
 
-export async function loadTasks(force = false, quiet = false) {
+let inflight: Promise<void> | null = null;
+/** One request at a time: a load asked for while one is running shares it (never piles up requests). */
+export function loadTasks(force = false, quiet = false): Promise<void> {
+  if (inflight) return inflight;
+  inflight = loadOnce(force, quiet).finally(() => { inflight = null; });
+  return inflight;
+}
+
+async function loadOnce(force: boolean, quiet: boolean) {
   const my = ++seq;
   // A background poll shows no spinner, so it re-renders nothing until something changed.
   if (!quiet) set({ loading: true });
@@ -61,20 +69,28 @@ export function setIncludeCompleted(v: boolean) {
   void loadTasks();
 }
 
+// One focus listener for all Tasks widgets; it waits 60 s since the last successful sync (or start of the last try).
+let lastTry = 0;
+const onFocus = () => {
+  const last = Math.max(lastTry, state.syncedAt ? new Date(state.syncedAt).getTime() : 0);
+  if (Date.now() - last > 60_000) { lastTry = Date.now(); void loadTasks(); }
+};
+
 /** Subscribe; polls TickTick (through the server) every 2 minutes while any Tasks widget is mounted. */
 export function useTasks() {
   useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => state);
   useEffect(() => {
     users++;
     if (users === 1) {
-      void loadTasks();
+      // Switching board tabs remounts the widget: reuse a result younger than 30 s.
+      const age = Date.now() - (state.syncedAt ? new Date(state.syncedAt).getTime() : 0);
+      if (!state.loaded || state.error || age > 30_000) void loadTasks();
       pollTimer = setInterval(() => { if (!document.hidden) void loadTasks(false, true); }, 120_000);
     }
-    const onFocus = () => { if (Date.now() - (state.syncedAt ? new Date(state.syncedAt).getTime() : 0) > 60_000) void loadTasks(); };
-    window.addEventListener("focus", onFocus);
+    if (users === 1) window.addEventListener("focus", onFocus);
     return () => {
-      window.removeEventListener("focus", onFocus);
       users--;
+      if (users === 0) window.removeEventListener("focus", onFocus);
       if (users === 0 && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     };
   }, []);

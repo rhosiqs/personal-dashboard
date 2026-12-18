@@ -275,3 +275,4 @@ html.page-fs { background: var(--ink); }
 .drop-hint { position: fixed; left: 50%; top: 40px; transform: translateX(-50%); z-index: 60; padding: 6px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--amber); font: 600 13px/18px var(--font-sans); pointer-events: none; }
 .menu-file { display: flex; align-items: center; gap: 6px; padding: 6px 10px; cursor: pointer; border-radius: 6px; font-size: 13px; }
 .menu-file:hover { background: var(--raised); }
+.label.date { text-transform: none; letter-spacing: 0; }

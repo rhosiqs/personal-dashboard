@@ -7,7 +7,14 @@ export function fmtTime(d: Date, tz: string, hour12 = false) {
 export function fmtDayHeader(key: string) {
   const [y, m, d] = key.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d, 12));
-  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(dt).toUpperCase().replace(",", "");
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).formatToParts(dt);
+  const get = (t: string) => p.find((x) => x.type === t)?.value ?? "";
+  return `${get("weekday")}, ${get("month")} ${get("day")}`; // "Fri, Dec 18" (month first, never "18 DEC")
+}
+/** "Dec 18" for a date key. */
+export function fmtMonthDay(key: string) {
+  const [, m, d] = key.split("-").map(Number);
+  return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]} ${d}`;
 }
 /** "Thu. Dec 17, 2026". */
 export function fmtLongDate(d: Date, tz: string) {

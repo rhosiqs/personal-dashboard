@@ -18,7 +18,7 @@ function updatedText(iso: string) {
   if (days <= 0) return "Updated today";
   if (days === 1) return "Updated yesterday";
   if (days < 30) return `Updated ${days} d ago`;
-  return `Updated ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(d)}`;
+  return `Updated ${new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric" }).format(d)}`;
 }
 
 export function Projects() {

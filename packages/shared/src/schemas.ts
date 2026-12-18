@@ -64,6 +64,8 @@ export const Settings = z.object({
     fontScale: z.number().min(FONT_SCALE_MIN).max(FONT_SCALE_MAX),
     /** Show the board tab strip while the page is in full screen. Missing = hidden. */
     tabsInFullscreen: z.boolean().optional(),
+    /** Hide the title (and its icon) in every widget's header; the buttons stay. Missing = shown. */
+    hideTitles: z.boolean().optional(),
   }).default({ fontScale: 1 }),
   clock: z.object({ hour12: z.boolean(), showSeconds: z.boolean() }),
   calendarSources: z.array(CalendarSource),
@@ -338,7 +340,8 @@ export const Backup = z.object({
     /** Uploaded board images, file name -> base64. Missing in older backups. */
     images: z.record(z.string().regex(IMAGE_NAME_RE), z.string()).optional(),
   }),
-  secrets: Secrets,
+  /** Missing when the file was exported without secrets; importing it keeps this server's secrets. */
+  secrets: Secrets.optional(),
   checksum: z.string(),
 });
 export type Backup = z.infer<typeof Backup>;
