@@ -1,4 +1,4 @@
-import { DESKTOP_REF, TABLET_REF, minSizes, type Layout, type LayoutItem, type WidgetType } from "@pd/shared";
+import { DESKTOP_REF, TABLET_REF, minSizes, tabOf, tabsOf, type Layout, type LayoutItem, type WidgetType } from "@pd/shared";
 
 export type Mode = "desktop" | "tablet" | "phone";
 export const GAP = 16;
@@ -395,13 +395,16 @@ export function layoutKey(mode: Mode): "desktop" | "tablet" { return mode === "t
 /** Make sure every visible widget has an item in both free layouts and a phone slot. */
 export function ensureItems(layout: Layout): Layout {
   const l = structuredClone(layout);
+  const tabs = tabsOf(l);
   for (const key of ["desktop", "tablet"] as const) {
     const ref = key === "desktop" ? 1920 : 1024;
     for (const w of l.widgets) {
       if (!l.layouts[key].some((it) => it.i === w.id)) {
         const m = minSizes[w.type];
         const size = { w: Math.max(m.w, 360), h: Math.max(m.h, 240) };
-        const spot = firstFreeSpot(l.layouts[key].filter((it) => l.widgets.find((x) => x.id === it.i)?.visible), size.w, size.h, ref);
+        // Only widgets on the same board tab take up room.
+        const tab = tabOf(w, tabs);
+        const spot = firstFreeSpot(l.layouts[key].filter((it) => { const o = l.widgets.find((x) => x.id === it.i); return o?.visible && tabOf(o, tabs) === tab; }), size.w, size.h, ref);
         const z = l.layouts[key].reduce((mx, it) => Math.max(mx, it.z), 0) + 1;
         l.layouts[key].push({ i: w.id, ...spot, ...size, z });
       }
@@ -411,4 +414,23 @@ export function ensureItems(layout: Layout): Layout {
   for (const w of l.widgets) if (!l.layouts.phoneOrder.includes(w.id)) l.layouts.phoneOrder.push(w.id);
   l.layouts.phoneOrder = l.layouts.phoneOrder.filter((id) => l.widgets.some((w) => w.id === id));
   return l;
+}
+
+/** Put a widget on a tab: at its old spot if that is free there, else the nearest free spot among that tab's widgets. */
+export function placeOnTab(l: Layout, id: string, tab: string): void {
+  const tabs = tabsOf(l);
+  const w = l.widgets.find((x) => x.id === id);
+  if (!w) return;
+  w.tab = tab;
+  for (const key of ["desktop", "tablet"] as const) {
+    const ref = key === "desktop" ? DESKTOP_REF : TABLET_REF;
+    const it = l.layouts[key].find((x) => x.i === id);
+    if (!it) continue;
+    const others = l.layouts[key].filter((x) => {
+      if (x.i === id) return false;
+      const o = l.widgets.find((y) => y.id === x.i);
+      return o?.visible && tabOf(o, tabs) === tab;
+    });
+    Object.assign(it, nearestFreeSpot(it, others, ref, minSizes[w.type].w));
+  }
 }

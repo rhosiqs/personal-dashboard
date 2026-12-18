@@ -22,8 +22,10 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
  * page (outside the widget, so a small widget never clips it) next to the element it was opened from, at its own
  * size, kept inside the window.
  */
-export function Popover({ onClose, children, style, className, label, float }: {
+export function Popover({ onClose, children, style, className, label, float, anchor }: {
   onClose: () => void; children: ReactNode; style?: CSSProperties; className?: string; label?: string; float?: boolean;
+  /** Float next to this element (e.g. the clicked day or event) instead of the popover's parent. */
+  anchor?: Element | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
@@ -38,10 +40,10 @@ export function Popover({ onClose, children, style, className, label, float }: {
   useLayoutEffect(() => {
     if (!float) return;
     const place = () => {
-      const anchor = marker.current?.parentElement;
+      const at = anchor && anchor.isConnected ? anchor : marker.current?.parentElement;
       const el = ref.current;
-      if (!anchor || !el) return;
-      const a = anchor.getBoundingClientRect();
+      if (!at || !el) return;
+      const a = at.getBoundingClientRect();
       const vw = document.documentElement.clientWidth, vh = window.innerHeight;
       const w = el.offsetWidth, h = el.scrollHeight;
       const preferRight = style?.right !== undefined;
@@ -57,7 +59,7 @@ export function Popover({ onClose, children, style, className, label, float }: {
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
-  }, [float, style?.right]);
+  }, [float, style?.right, anchor]);
   if (float) {
     const { width, minWidth } = style ?? {};
     return (
@@ -65,7 +67,7 @@ export function Popover({ onClose, children, style, className, label, float }: {
         <span ref={marker} hidden />
         {createPortal(
           <div ref={ref} className={`popover floating ${className ?? ""}`} role="dialog" aria-label={label} onPointerDown={(e) => e.stopPropagation()}
-            style={{ position: "fixed", width, minWidth, left: pos?.left ?? -9999, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, overflow: "auto", visibility: pos ? "visible" : "hidden" }}>
+            style={{ position: "fixed", width, minWidth, left: pos?.left ?? -9999, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, overflowX: "hidden", overflowY: "auto", visibility: pos ? "visible" : "hidden" }}>
             {children}
           </div>,
           document.body,

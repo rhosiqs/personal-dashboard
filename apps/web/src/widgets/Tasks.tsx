@@ -181,9 +181,10 @@ function Matrix({ tasks, onOpen }: { tasks: TTTask[]; onOpen: (t: TTTask) => voi
   }
   return (
     <div className="scroll grow w-pad">
+      {/* Unsorted sits above the four quadrants (not beside them), full width. */}
       <div className="matrix">
-        <div className="matrix-2x2">{quadrantIds.map(panel)}</div>
         {unsorted}
+        <div className="matrix-2x2">{quadrantIds.map(panel)}</div>
       </div>
     </div>
   );

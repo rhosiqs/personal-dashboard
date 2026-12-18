@@ -29,6 +29,15 @@ export function Calendar() {
   const today = useToday(tz, dateKeyInZone);
   const [day, setDay] = useState(today);
   const [selected, setSelected] = useState<CalendarEvent | null>(null);
+  /** The event the pointer went down on, so its detail floats next to it. */
+  const anchorRef = useRef<Element | null>(null);
+  useEffect(() => {
+    const down = (e: PointerEvent) => { const t = (e.target as Element | null)?.closest?.("button, [role=button]"); if (t && !t.closest(".popover")) anchorRef.current = t; };
+    const key = (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") anchorRef.current = document.activeElement; };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("keydown", key, true);
+    return () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("keydown", key, true); };
+  }, []);
   const [busy, setBusy] = useState(false);
 
   const range = view === "agenda"
@@ -84,7 +93,7 @@ export function Calendar() {
       ) : (
         <Agenda events={events} from={range.from} days={7} today={today} onPick={setSelected} hour12={settings.clock.hour12} showEmpty />
       )}
-      {selected && <EventDetail event={selected} onClose={() => setSelected(null)} width={fullscreen ? Math.min(window.innerWidth, 600) : width} />}
+      {selected && <EventDetail event={selected} anchor={anchorRef.current} onClose={() => setSelected(null)} />}
     </>
   );
 }
@@ -197,7 +206,7 @@ function TimeGrid({ days, events, today, hourPx, onPick, selected }: {
       <div ref={scroller} className={flat ? undefined : "scroll grow"} style={{ position: "relative" }}>
         <div style={{ position: "relative", height: hourPx * 24, display: "flex" }}>
           <div style={{ width: 40, flex: "none" }}>
-            {Array.from({ length: 24 }, (_, h) => <div key={h} className="mono caption" style={{ height: hourPx, fontSize: 10 }}>{String(h).padStart(2, "0")}:00</div>)}
+            {Array.from({ length: 24 }, (_, h) => <div key={h} className="mono caption tg-hour" style={{ height: hourPx, fontSize: 10 }}>{String(h).padStart(2, "0")}:00</div>)}
           </div>
           {days.map((k) => {
             const dayStart = keyToDate(k, tz).getTime();

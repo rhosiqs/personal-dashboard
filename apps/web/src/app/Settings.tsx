@@ -90,9 +90,12 @@ function General() {
       <Row label="Text size" help="Size of the text inside every widget, 75 to 200 %. Type a value or pick one. Each widget can adjust further in its own settings.">
         <span className="row" style={{ gap: 6, flexWrap: "wrap" }}>
           <PercentInput label="Text size" value={s.display?.fontScale ?? 1} min={0.75} max={2} presets={[90, 100, 110, 125, 150, 175, 200]}
-            onChange={(v) => setS((d) => { d.display = { fontScale: clampFontScale(v) }; })} />
-          {[100, 110, 125, 150].map((p) => <button key={p} type="button" className="chip" aria-pressed={Math.round((s.display?.fontScale ?? 1) * 100) === p} onClick={() => setS((d) => { d.display = { fontScale: p / 100 }; })}>{p}%</button>)}
+            onChange={(v) => setS((d) => { d.display = { ...d.display, fontScale: clampFontScale(v) }; })} />
+          {[100, 110, 125, 150].map((p) => <button key={p} type="button" className="chip" aria-pressed={Math.round((s.display?.fontScale ?? 1) * 100) === p} onClick={() => setS((d) => { d.display = { ...d.display, fontScale: p / 100 }; })}>{p}%</button>)}
         </span>
+      </Row>
+      <Row label="Board tabs in full screen" help="Show the tab strip in the top bar while the page is in full screen (F11).">
+        <Switch checked={s.display?.tabsInFullscreen ?? false} label="Board tabs in full screen" onChange={(v) => setS((d) => { d.display = { ...d.display, tabsInFullscreen: v }; })} />
       </Row>
       <Row label="Clock format">
         <Segmented label="Clock format" value={s.clock.hour12 ? "12" : "24"} onChange={(v) => setS((d) => { d.clock.hour12 = v === "12"; })}

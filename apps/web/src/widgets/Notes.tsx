@@ -83,11 +83,12 @@ function NoteView({ note, stacked, editing, boardW, boardH, onEdit, onDone, onFr
   }, [editing, onDone]);
 
   // Positions past the edge are clamped into view on render, not changed in data.
-  const h = editing ? Math.max(note.h, 200) : note.h;
-  const base = live ?? { x: note.x, y: note.y, w: note.w, h };
+  // Height follows the text (grows and shrinks); only the width is set by hand (2026-12-18).
+  void boardH;
+  const base = live ?? { x: note.x, y: note.y, w: note.w, h: note.h };
   const w = Math.min(base.w, Math.max(MIN_W, boardW - 8));
   const x = Math.max(0, Math.min(base.x, boardW - w - 4));
-  const y = Math.max(0, Math.min(base.y, Math.max(0, boardH - Math.min(base.h, boardH) - 4)));
+  const y = Math.max(0, base.y);
 
   const start = (kind: "move" | "resize") => (e: RPointerEvent) => {
     if (e.button !== 0 || stacked) return;
@@ -105,14 +106,14 @@ function NoteView({ note, stacked, editing, boardW, boardH, onEdit, onDone, onFr
     if (!g.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
     g.moved = true;
     if (g.kind === "move") setLive({ x: Math.max(0, g.ox + dx), y: Math.max(0, g.oy + dy), w: g.ow, h: g.oh });
-    else setLive({ x: g.ox, y: g.oy, w: Math.max(MIN_W, g.ow + dx), h: Math.max(MIN_H, g.oh + dy) });
+    else setLive({ x: g.ox, y: g.oy, w: Math.max(MIN_W, g.ow + dx), h: g.oh });
   };
   const end = () => {
     const g = gesture.current;
     gesture.current = null;
     if (!g) return;
     if (g.moved && live) {
-      patch(g.kind === "move" ? { x: Math.round(live.x), y: Math.round(live.y) } : { w: Math.round(live.w), h: Math.round(live.h) }, false);
+      patch(g.kind === "move" ? { x: Math.round(live.x), y: Math.round(live.y) } : { w: Math.round(live.w) }, false);
       setLive(null);
     } else if (g.kind === "move" && !editing) onEdit();
   };
@@ -120,7 +121,7 @@ function NoteView({ note, stacked, editing, boardW, boardH, onEdit, onDone, onFr
   return (
     <div ref={ref} className={cx("note", editing && "editing", note.pinned && "pinned", stacked && "stacked")}
       style={stacked ? { background: `var(--note-${note.color})`, minHeight: editing ? 200 : 80 }
-        : { left: x, top: y, width: w, height: live ? live.h : h, zIndex: note.z + (note.pinned ? 100000 : 0) + (editing ? 200000 : 0), background: `var(--note-${note.color})` }}
+        : { left: x, top: y, width: w, minHeight: MIN_H, zIndex: note.z + (note.pinned ? 100000 : 0) + (editing ? 200000 : 0), background: `var(--note-${note.color})` }}
       onClick={stacked && !editing ? (e) => { if (!(e.target as HTMLElement).closest("a, input, button")) onEdit(); } : undefined}
       onPointerDown={start("move")} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
       {note.pinned && !editing && <Pin size={12} className="note-pin" aria-label="Pinned" />}

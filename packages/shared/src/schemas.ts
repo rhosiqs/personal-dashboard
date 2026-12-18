@@ -60,7 +60,11 @@ export const Settings = z.object({
   timezone: z.string().min(1),
   theme: z.enum(["system", "light", "dark"]),
   /** Text size of every widget's content, as a multiplier (1 = 100%). Older files without it get 1. */
-  display: z.object({ fontScale: z.number().min(FONT_SCALE_MIN).max(FONT_SCALE_MAX) }).default({ fontScale: 1 }),
+  display: z.object({
+    fontScale: z.number().min(FONT_SCALE_MIN).max(FONT_SCALE_MAX),
+    /** Show the board tab strip while the page is in full screen. Missing = hidden. */
+    tabsInFullscreen: z.boolean().optional(),
+  }).default({ fontScale: 1 }),
   clock: z.object({ hour12: z.boolean(), showSeconds: z.boolean() }),
   calendarSources: z.array(CalendarSource),
   tasks: z.object({
@@ -98,8 +102,39 @@ export const Widget = z.object({
   visible: z.boolean(),
   collapsed: z.boolean(),
   config: z.record(z.string(), z.unknown()),
+  /** Board tab the widget sits on. Missing or unknown = the first tab. */
+  tab: z.string().max(64).optional(),
 });
 export type Widget = z.infer<typeof Widget>;
+
+/** A board tab: the dashboard has one or more boards, switched in the top bar. */
+export const BoardTab = z.object({ id: z.string().min(1).max(64), name: z.string().max(40) });
+export type BoardTab = z.infer<typeof BoardTab>;
+export const DEFAULT_TABS: BoardTab[] = [{ id: "main", name: "Board" }];
+
+export const elementKinds = ["text", "note", "rect", "ellipse", "triangle", "diamond", "star", "line", "arrow", "double-arrow", "symbol"] as const;
+export const ElementKind = z.enum(elementKinds);
+export type ElementKind = z.infer<typeof ElementKind>;
+/**
+ * A free element on a board tab (text box, sticky note, shape, line, arrow, symbol), in desktop reference
+ * coordinates (1920 wide). Lines and arrows run from (x, y) to (x + w, y + h), so their w and h may be negative.
+ */
+export const BoardElement = z.object({
+  id: z.string().min(1).max(64),
+  tab: z.string().min(1).max(64),
+  kind: ElementKind,
+  x: z.number(),
+  y: z.number(),
+  w: z.number(),
+  h: z.number(),
+  text: z.string().max(20000).optional(),
+  /** Palette colour name or HEX (#rrggbb). */
+  color: z.string().max(20).optional(),
+  glyph: z.string().max(8).optional(),
+  fontSize: z.number().min(8).max(160).optional(),
+  z: z.number().int(),
+});
+export type BoardElement = z.infer<typeof BoardElement>;
 
 export const Layout = z.object({
   ...revFields,
@@ -109,8 +144,19 @@ export const Layout = z.object({
     tablet: z.array(LayoutItem),
     phoneOrder: z.array(z.string()),
   }),
+  /** Board tabs. Missing = one tab, "Board". */
+  tabs: z.array(BoardTab).min(1).max(50).optional(),
+  elements: z.array(BoardElement).max(1000).optional(),
 });
 export type Layout = z.infer<typeof Layout>;
+
+export function tabsOf(l: Pick<Layout, "tabs">): BoardTab[] {
+  return l.tabs && l.tabs.length ? l.tabs : DEFAULT_TABS;
+}
+/** The tab a widget is on (its own if that tab still exists, otherwise the first). */
+export function tabOf(w: Pick<Widget, "tab">, tabs: BoardTab[]): string {
+  return w.tab && tabs.some((t) => t.id === w.tab) ? w.tab : tabs[0].id;
+}
 
 export const QuickLink = z.object({
   id: z.string().min(1),

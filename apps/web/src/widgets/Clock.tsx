@@ -1,7 +1,7 @@
 import { useWidget } from "../canvas/context";
 import { useDoc } from "../lib/store";
 import { useNow } from "../lib/useNow";
-import { eventEndMs, eventStartMs, useSharedEvents } from "../lib/calendar";
+import { eventEndMs, eventStartMs, sourceColorVar, useSharedEvents } from "../lib/calendar";
 import { clampN, fitDigits } from "../lib/util";
 import { fmtLongDate, fmtTime, partsInZone, relMinutes } from "../lib/time";
 
@@ -19,7 +19,7 @@ export function Clock() {
   // Everything scales with the widget: the digits fill the width or the height left after the date and event lines.
   const padX = compact ? 28 : 32;
   const chars = 5 + (settings.clock.showSeconds ? 1.5 : 0) + (suffix ? 1 : 0);
-  const eventH = hasSources ? (compact ? 30 : 46) : 0;
+  const eventH = hasSources ? (compact ? 42 : 66) : 0; // event block with its padding and the gap above it
   // The digits always fill the box; a larger text size makes the date and event lines larger and the digits give way.
   const grow = (n: number) => n * fontScale;
   const bodyH = (fullscreen ? height * 0.7 : height - 46 - (compact ? 10 : 14)) - 12 - eventH * fontScale;
@@ -43,19 +43,19 @@ export function Clock() {
         )}
         {suffix && <span style={{ fontSize: big / 3, color: "var(--text-secondary)" }}>{suffix}</span>}
       </div>
-      <div className="secondary" style={{ fontSize: dateSize, lineHeight: 1.4 }}>{fmtLongDate(new Date(now), tz)}</div>
+      <div className="secondary" style={{ fontSize: dateSize, lineHeight: 1.4, marginBottom: hasSources ? Math.round(eventSize * 0.6) : 0 }}>{fmtLongDate(new Date(now), tz)}</div>
       {hasSources && (
         current ? (
-          <div style={{ display: "grid", gap: 4, width: "100%", maxWidth: fullscreen ? 900 : undefined, fontSize: eventSize }}>
-            <div className="row" style={{ gap: 6 }}>
-              <span className="label" style={{ color: "var(--amber)" }}>Now</span>
-              <span className="ellipsis grow" style={{ fontWeight: 500 }}>{current.title}</span>
-              <span className="mono caption" style={{ fontSize: "inherit" }}>until {fmtTime(new Date(eventEndMs(current, tz)), tz, settings.clock.hour12)}</span>
+          <div className="clock-event" data-testid="clock-event" style={{ "--ev": sourceColorVar(current.sourceId), maxWidth: fullscreen ? 900 : undefined, fontSize: eventSize } as React.CSSProperties}>
+            <div className="row" style={{ gap: 6, justifyContent: "center" }}>
+              <span className="label" style={{ color: "var(--text)" }}>Now</span>
+              <span className="ellipsis" style={{ fontWeight: 600, minWidth: 0 }}>{current.title}</span>
+              <span className="mono caption" style={{ fontSize: "inherit", whiteSpace: "nowrap", flex: "none" }}>until {fmtTime(new Date(eventEndMs(current, tz)), tz, settings.clock.hour12)}</span>
             </div>
             <div role="progressbar" aria-label="Event progress" aria-valuemin={0} aria-valuemax={100}
               aria-valuenow={Math.round(((now - eventStartMs(current, tz)) / Math.max(1, eventEndMs(current, tz) - eventStartMs(current, tz))) * 100)}
-              style={{ height: 4, borderRadius: 2, background: "var(--raised)", overflow: "hidden" }}>
-              <div style={{ height: "100%", background: "var(--amber)", width: `${Math.min(100, ((now - eventStartMs(current, tz)) / Math.max(1, eventEndMs(current, tz) - eventStartMs(current, tz))) * 100)}%` }} />
+              style={{ height: 4, borderRadius: 2, background: "color-mix(in srgb, var(--ev) 25%, transparent)", overflow: "hidden" }}>
+              <div style={{ height: "100%", background: "var(--ev)", width: `${Math.min(100, ((now - eventStartMs(current, tz)) / Math.max(1, eventEndMs(current, tz) - eventStartMs(current, tz))) * 100)}%` }} />
             </div>
             {!compact && next && <div className="caption ellipsis" style={{ fontSize: "inherit" }}>Next: {next.title} in {relMinutes(eventStartMs(next, tz) - now)}</div>}
           </div>
