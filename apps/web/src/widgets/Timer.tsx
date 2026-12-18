@@ -25,7 +25,7 @@ export function Timer() {
   const [custom, setCustom] = useState(false);
   const compact = width < 240 && !fullscreen;
   // Narrow: Start/Pause/Resume become icon buttons so every control always fits.
-  const iconOnly = width < 280 && !fullscreen;
+  const iconOnly = width < 210 && !fullscreen;
   const tiny = width < 150 && !fullscreen;
 
   const endsAt = state.endsAt ? new Date(state.endsAt).getTime() : 0;
@@ -156,7 +156,7 @@ function CustomTime({ initial, onSet, onClose }: { initial: number; onSet: (ms: 
     </label>
   );
   return (
-    <Popover onClose={onClose} style={{ left: 8, top: 4, width: 220 }} label="Custom time">
+    <Popover float onClose={onClose} style={{ width: 220 }} label="Custom time">
       <div className="row" style={{ alignItems: "flex-end" }}>{num(h, setH, "h", 99)}{num(m, setM, "m", 59)}{num(s, setS, "s", 59)}</div>
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 8 }}>
         <button className="btn small" onClick={onClose}>Cancel</button>
@@ -197,7 +197,7 @@ export function Stopwatch() {
   const now = useNow(running ? 50 : 1000);
   const [menu, setMenu] = useState(false);
   const compact = width < 240 && !fullscreen;
-  const iconOnly = width < 280 && !fullscreen;
+  const iconOnly = width < 230 && !fullscreen;
   // Very narrow: Reset moves into the ⋯ menu so Lap and Start/Pause always fit on one line.
   const tiny = width < 150 && !fullscreen;
   const elapsed = state.accumulatedMs + (running && state.startedAt ? Math.max(0, now - new Date(state.startedAt).getTime()) : 0);

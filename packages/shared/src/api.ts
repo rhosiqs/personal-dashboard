@@ -71,7 +71,7 @@ export type ImportPreview = {
   summary?: {
     widgets: number; links: number; groups: number; notes: number; projects: number;
     journal: number; notebookFiles: number; calendarUrls: number;
-    ticktickApp: boolean; ticktickToken: boolean; exportedAt: string;
+    ticktickApp: boolean; ticktickToken: boolean; exportedAt: string; secretsOmitted?: boolean;
   };
 };
 

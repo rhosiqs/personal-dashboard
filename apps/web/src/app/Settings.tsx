@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  AlertCircle, ArrowLeft, Check, Download, Lock, Plus, Upload,
+  AlertCircle, ArrowLeft, Check, Download, GripVertical, Lock, Plus, Upload,
 } from "lucide-react";
 import {
   clampFontScale, defaultMatrix, quadrantNames, priorityNames, sourceColors, type CalendarSourceStatus, type ImportPreview, type MatrixRule,
@@ -97,6 +97,9 @@ function General() {
       <Row label="Board tabs in full screen" help="Show the tab strip in the top bar while the page is in full screen (F11).">
         <Switch checked={s.display?.tabsInFullscreen ?? false} label="Board tabs in full screen" onChange={(v) => setS((d) => { d.display = { ...d.display, tabsInFullscreen: v }; })} />
       </Row>
+      <Row label="Panel titles" help="Hide the title in every panel's header. The panel buttons stay.">
+        <Switch checked={!(s.display?.hideTitles ?? false)} label="Show panel titles" onChange={(v) => setS((d) => { d.display = { ...d.display, hideTitles: !v }; })} />
+      </Row>
       <Row label="Clock format">
         <Segmented label="Clock format" value={s.clock.hour12 ? "12" : "24"} onChange={(v) => setS((d) => { d.clock.hour12 = v === "12"; })}
           options={[{ value: "24", label: "24-hour" }, { value: "12", label: "12-hour" }]} />
@@ -160,6 +163,8 @@ function CalendarSources() {
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
   const reload = () => api<CalendarSourceStatus[]>("GET", "/api/calendar/sources")
     .then((r) => { noteFeedColors(Object.fromEntries(r.map((x) => [x.id, x.feedColor]))); setStatus(r); }).catch(() => undefined);
   useEffect(() => { void reload(); }, [settings.calendarSources.length]);
@@ -171,6 +176,14 @@ function CalendarSources() {
     } catch (e) { const r = { ok: false, error: (e as Error).message }; setTests((t) => ({ ...t, [id]: r })); return r; }
   };
   const apply = (r: { settings: SettingsDoc }) => { store.set("settings", r.settings); void reload(); };
+  const dropOn = async (target: string) => {
+    const from = dragId; setDragId(null); setOverId(null);
+    if (!from || from === target) return;
+    const ids = settings.calendarSources.map((x) => x.id).filter((x) => x !== from);
+    ids.splice(ids.indexOf(target), 0, from);
+    store.set("settings", { ...settings, calendarSources: ids.map((id) => settings.calendarSources.find((x) => x.id === id)!) });
+    try { apply(await api("PUT", "/api/calendar/sources-order", { ids })); } catch { void store.refreshFromServer(); }
+  };
 
   return (
     <Card title="Calendar sources" note="Secret iCal addresses (read-only). Addresses are stored on the server and shown masked.">
@@ -183,8 +196,14 @@ function CalendarSources() {
             onTest={(url) => test(s.id, url)}
             onSave={async (v) => { apply(await api("PUT", `/api/calendar/sources/${encodeURIComponent(s.id)}`, { label: v.label, color: v.color, ...(v.url ? { url: v.url } : {}) })); setEditing(null); }} />
         ) : (
-          <div key={s.id} className="s-row">
+          <div key={s.id} className={`s-row src-row${dragId === s.id ? " dragging" : ""}${overId === s.id && dragId !== s.id ? " drop-over" : ""}`}
+            draggable={settings.calendarSources.length > 1}
+            onDragStart={(e) => { setDragId(s.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.id); }}
+            onDragEnd={() => { setDragId(null); setOverId(null); }}
+            onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (overId !== s.id) setOverId(s.id); }}
+            onDrop={(e) => { e.preventDefault(); void dropOn(s.id); }}>
             <div className="row" style={{ alignItems: "flex-start", minWidth: 0 }}>
+              {settings.calendarSources.length > 1 && <span className="src-grip" title="Drag to reorder" aria-hidden><GripVertical size={14} /></span>}
               <span className="swatch20" style={{ background: sourceColorVar(s.id) }} aria-hidden />
               <div style={{ minWidth: 0 }}>
                 <div>{s.label}</div>
@@ -457,6 +476,7 @@ function Backup() {
       <Card title="Export">
         <div className="row" style={{ flexWrap: "wrap", alignItems: "stretch" }}>
           <a className="btn primary" href="/api/export" download><Download size={14} />Export backup</a>
+          <a className="btn" href="/api/export?secrets=0" download title="No tokens, TickTick ID/secret, calendar URLs or login hash"><Download size={14} />Export without secrets</a>
           <div className="banner warn grow" style={{ minWidth: 260 }}><Lock size={16} /><span>{info?.warning ?? "This file contains secrets. Anyone who has it can read your calendars and change your TickTick tasks. Keep it private."}</span></div>
         </div>
         <div className="caption" style={{ marginTop: 8 }}>Every setting, all data and all secrets (calendar addresses, TickTick credentials and token, login hash). Live tasks and events stay in TickTick and Google.</div>
@@ -484,7 +504,7 @@ function Backup() {
                 <div key={k as string} className="tile"><div className="mono" style={{ fontSize: 17 }}>{v}</div><div className="caption">{k}</div></div>
               ))}
             </div>
-            <div style={{ fontSize: 13 }}>{sm.calendarUrls} calendar URL{sm.calendarUrls === 1 ? "" : "s"}{sm.ticktickApp ? ", TickTick app credentials" : ""}{sm.ticktickToken ? " and token" : ""} included.</div>
+            <div style={{ fontSize: 13 }}>{sm.secretsOmitted ? "No secrets in this file: this server keeps its own calendar addresses, TickTick connection and login." : <>{sm.calendarUrls} calendar URL{sm.calendarUrls === 1 ? "" : "s"}{sm.ticktickApp ? ", TickTick app credentials" : ""}{sm.ticktickToken ? " and token" : ""} included.</>}</div>
             <div className="row"><button className="btn" onClick={() => setPreview(null)}>Cancel</button><button className="btn danger" onClick={() => setConfirm("import")}>Replace current data…</button></div>
           </div>
         )}

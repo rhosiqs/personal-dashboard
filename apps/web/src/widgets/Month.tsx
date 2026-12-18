@@ -5,7 +5,7 @@ import { cfg, useWidget } from "../canvas/context";
 import { useDoc } from "../lib/store";
 import { useNow } from "../lib/useNow";
 import { eventDayKeys, sortEvents, sourceColorVar, sourceOf, useEventsFor } from "../lib/calendar";
-import { addDaysToKey, dateKeyInZone, weekdayIndex } from "../lib/time";
+import { addDaysToKey, dateKeyInZone, fmtDayHeader, weekdayIndex } from "../lib/time";
 import { Popover } from "../ui/ui";
 import { cx } from "../lib/util";
 import { EventDetail, eventTimeText } from "./EventDetail";
@@ -95,13 +95,13 @@ export function Month() {
         })}
       </div>
       {showSummary && <div className="caption ellipsis" style={{ marginTop: 6, fontSize: 12 }}>
-        <span className="secondary">{selected === today ? "Today" : selected}</span>{"  "}
+        <span className="secondary">{selected === today ? "Today" : fmtDayHeader(selected)}</span>{"  "}
         {!hasSources ? "No calendars set up" : selEvents.length === 0 ? "No events" : `${selEvents.length} event${selEvents.length === 1 ? "" : "s"} · ${selEvents.map((e) => e.title).join(", ")}`}
       </div>}
       {popDay && (
-        <Popover float anchor={anchor} onClose={() => setPopDay(null)} label={`Events on ${popDay}`} style={{ width: Math.min(360, document.documentElement.clientWidth - 16) }}>
+        <Popover float anchor={anchor} onClose={() => setPopDay(null)} label={`Events on ${fmtDayHeader(popDay)}`} style={{ width: Math.min(360, document.documentElement.clientWidth - 16) }}>
           <div className="row" style={{ marginBottom: 4 }}>
-            <span className="label grow">{popDay}</span>
+            <span className="label date grow">{fmtDayHeader(popDay)}</span>
             <button className="icon-btn sm" aria-label="Close" onClick={() => setPopDay(null)}><X size={16} /></button>
           </div>
           {(byDay.get(popDay) ?? []).length === 0 ? <div className="caption" style={{ padding: 6 }}>No events.</div> : (

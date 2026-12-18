@@ -107,7 +107,10 @@ export function sourceColorVar(id: string) {
   const c = list[i].color;
   if (c.startsWith("#")) return c;
   if (c !== "feed") return `var(--source-${c})`;
-  return feedColors.get(id) ?? `var(--source-${autoPalette[i % autoPalette.length]})`;
+  // No colour in the feed: a palette colour picked from the source's id, so reordering keeps it.
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return feedColors.get(id) ?? `var(--source-${autoPalette[h % autoPalette.length]})`;
 }
 /** True when the source follows its feed but the feed declared no colour (or has not been fetched yet). */
 export function feedColorMissing(id: string) {

@@ -112,3 +112,18 @@ describe("TickTick OAuth and API", () => {
     expect((await app.inject({ url: "/api/ticktick/tasks" })).statusCode).toBe(401);
   });
 });
+
+describe("TickTick task loading under load", () => {
+  it("many requests at once share one fetch, and Inbox is fetched once per fetch", async () => {
+    const { calls, fetchImpl } = fakeTickTick();
+    const { app, store } = await makeApp(ttCfg(fetchImpl));
+    await store.updateSecrets((s) => { s.ticktick = { accessToken: "AT", scope: "tasks:read tasks:write" }; });
+    const before = calls.length;
+    const rs = await Promise.all(Array.from({ length: 20 }, () => app.inject({ url: "/api/ticktick/tasks?refresh=1" })));
+    expect(rs.every((r) => r.statusCode === 200)).toBe(true);
+    const made = calls.slice(before).map((c) => new URL(c.url).pathname);
+    // One fetch: project list, Inbox, Work list.
+    expect(made).toEqual(["/open/v1/project", "/open/v1/project/inbox/data", "/open/v1/project/p1/data"]);
+    expect(rs[19].json().tasks.map((t: { id: string }) => t.id).sort()).toEqual(["t1", "t2"]);
+  });
+});

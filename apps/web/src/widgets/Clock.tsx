@@ -25,8 +25,9 @@ export function Clock() {
   const bodyH = (fullscreen ? height * 0.7 : height - 46 - (compact ? 10 : 14)) - 12 - eventH * fontScale;
   const big0 = fitDigits(width - padX, bodyH / 1.39 * 1.1, chars, { min: 28, max: 420 });
   const big = fontScale === 1 ? big0 : fitDigits(width - padX, (bodyH - big0 * 0.22 * 1.4 * (fontScale - 1)) / 1.39 * 1.1, chars, { min: 20, max: 420 });
-  const dateSize = clampN(Math.round(grow(big0 * 0.22)), 13, 40 * fontScale);
-  const eventSize = clampN(Math.round(grow(big0 * 0.2)), 13, 28 * fontScale);
+  // Full screen: the date and the event block grow with the digits too (no small fixed cap).
+  const dateSize = clampN(Math.round(grow(big0 * 0.22)), 13, (fullscreen ? 80 : 40) * fontScale);
+  const eventSize = clampN(Math.round(grow(big0 * (fullscreen ? 0.16 : 0.2))), 13, (fullscreen ? 64 : 28) * fontScale);
   const pad = (n: number) => String(n).padStart(2, "0");
 
   const timed = events.filter((e) => !e.allDay);
@@ -46,15 +47,15 @@ export function Clock() {
       <div className="secondary" style={{ fontSize: dateSize, lineHeight: 1.4, marginBottom: hasSources ? Math.round(eventSize * 0.6) : 0 }}>{fmtLongDate(new Date(now), tz)}</div>
       {hasSources && (
         current ? (
-          <div className="clock-event" data-testid="clock-event" style={{ "--ev": sourceColorVar(current.sourceId), maxWidth: fullscreen ? 900 : undefined, fontSize: eventSize } as React.CSSProperties}>
-            <div className="row" style={{ gap: 6, justifyContent: "center" }}>
-              <span className="label" style={{ color: "var(--text)" }}>Now</span>
+          <div className="clock-event" data-testid="clock-event" style={{ "--ev": sourceColorVar(current.sourceId), maxWidth: fullscreen ? "min(1400px, 92vw)" : undefined, fontSize: eventSize, padding: `${Math.round(eventSize * 0.35)}px ${Math.round(eventSize * 0.6)}px`, borderRadius: Math.round(eventSize * 0.5) } as React.CSSProperties}>
+            <div className="row" style={{ gap: "0.4em", justifyContent: "center", alignItems: "baseline", lineHeight: 1.25 }}>
+              <span style={{ color: "var(--text)", fontSize: "0.7em", fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", flex: "none" }}>Now</span>
               <span className="ellipsis" style={{ fontWeight: 600, minWidth: 0 }}>{current.title}</span>
               <span className="mono caption" style={{ fontSize: "inherit", whiteSpace: "nowrap", flex: "none" }}>until {fmtTime(new Date(eventEndMs(current, tz)), tz, settings.clock.hour12)}</span>
             </div>
             <div role="progressbar" aria-label="Event progress" aria-valuemin={0} aria-valuemax={100}
               aria-valuenow={Math.round(((now - eventStartMs(current, tz)) / Math.max(1, eventEndMs(current, tz) - eventStartMs(current, tz))) * 100)}
-              style={{ height: 4, borderRadius: 2, background: "color-mix(in srgb, var(--ev) 25%, transparent)", overflow: "hidden" }}>
+              style={{ height: Math.max(4, Math.round(eventSize * 0.16)), borderRadius: 99, background: "color-mix(in srgb, var(--ev) 25%, transparent)", overflow: "hidden" }}>
               <div style={{ height: "100%", background: "var(--ev)", width: `${Math.min(100, ((now - eventStartMs(current, tz)) / Math.max(1, eventEndMs(current, tz) - eventStartMs(current, tz))) * 100)}%` }} />
             </div>
             {!compact && next && <div className="caption ellipsis" style={{ fontSize: "inherit" }}>Next: {next.title} in {relMinutes(eventStartMs(next, tz) - now)}</div>}

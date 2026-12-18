@@ -24,7 +24,9 @@ a { color: inherit; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- thin overlay scrollbars (DESIGN 6) ---- */
-.scroll { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: transparent transparent; overscroll-behavior: contain; }
+.scroll { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: transparent transparent; overscroll-behavior: auto; }
+/* overscroll-behavior was "contain": a panel with even 1 px of overflow then swallowed the wheel once it reached
+   its end, so the page stopped scrolling with the cursor over it (round 8 scroll bug). */
 .widget:hover .scroll, .widget:focus-within .scroll, .scroll.scrolling, .page-scroll:hover .scroll { scrollbar-color: var(--line) transparent; }
 .scroll::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
 .scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
@@ -218,7 +220,7 @@ html.page-fs { background: var(--ink); }
 
 /* Touch and phone: a swipe inside a widget that cannot scroll further moves the page (no scroll trap). */
 @media (pointer: coarse) { .scroll { overscroll-behavior: auto; } }
-.board.phone .scroll { overscroll-behavior: auto; }
+
 
 /* Board tabs in the top bar */
 .tab-strip { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; margin-left: 6px; }
@@ -275,3 +277,14 @@ html.page-fs { background: var(--ink); }
 .drop-hint { position: fixed; left: 50%; top: 40px; transform: translateX(-50%); z-index: 60; padding: 6px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--amber); font: 600 13px/18px var(--font-sans); pointer-events: none; }
 .menu-file { display: flex; align-items: center; gap: 6px; padding: 6px 10px; cursor: pointer; border-radius: 6px; font-size: 13px; }
 .menu-file:hover { background: var(--raised); }
+.label.date { text-transform: none; letter-spacing: 0; }
+.md mark { background: rgba(232, 144, 74, 0.35); color: inherit; border-radius: 2px; padding: 0 2px; }
+.md kbd { font: 400 11px/16px var(--font-mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+.md details { margin: 0 0 8px; } .md summary { cursor: pointer; }
+.md center { text-align: center; }
+.panning, .panning * { cursor: grabbing !important; user-select: none; }
+.menu-sep { height: 1px; background: var(--line); margin: 4px 0; }
+/* Whiteboard tab: edge to edge under the top bar, dot grid, panned with the middle button or Shift + right drag. */
+.board-wrap.whiteboard { height: calc(100vh - 21px); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.board-wrap.whiteboard .board { margin: 0; background-color: var(--ink); background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 22%, transparent) 1px, transparent 1.4px); background-size: 16px 16px; background-position: 0 0; }
+html.page-fs .board-wrap.whiteboard { height: 100vh; }

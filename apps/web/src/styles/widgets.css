@@ -70,13 +70,14 @@
 .qbadge { width: 24px; height: 24px; border-radius: var(--radius-sm); display: inline-grid; place-items: center; font: 600 12px/1 var(--font-sans); flex: none; color: var(--text); }
 
 /* Sticky notes */
-.notes-board { position: relative; flex: 1; min-height: 0; background: var(--ink); margin: 0 1px 1px; border-radius: 0 0 15px 15px; overflow-x: hidden; }
+.notes-board, .notes-board.scroll { position: relative; flex: 1; min-height: 0; background: var(--ink); margin: 0 1px 1px; border-radius: 0 0 15px 15px; overflow: auto; }
+.notes-board.stacked { overflow-x: hidden; }
 .note { position: absolute; border-radius: var(--radius-sm); box-shadow: var(--shadow-overlay); color: var(--text); display: flex; flex-direction: column; overflow: hidden; touch-action: none; cursor: grab; }
 .note.editing { outline: 2px solid var(--amber); cursor: default; }
 .note-body { padding: 8px 10px; flex: 1; overflow-wrap: anywhere; }
-.note-body .md { font-size: 12px; line-height: 17px; }
+.note-body .md { font-size: 12px; line-height: 18px; }
 .note-body .md h1, .note-body .md h2 { font-size: 14px; line-height: 18px; margin: 0 0 4px; }
-.note-body .md h3, .note-body .md h4 { font-size: 13px; line-height: 17px; margin: 0 0 4px; }
+.note-body .md h3, .note-body .md h4 { font-size: 13px; line-height: 18px; margin: 0 0 4px; }
 .note-body .md code { background: color-mix(in srgb, var(--role-grey) 22%, transparent); }
 .note-body .md pre { background: color-mix(in srgb, var(--role-grey) 22%, transparent); }
 .note-src { flex: 1; resize: none; field-sizing: content; min-height: 120px; border: 0; background: transparent; padding: 8px 10px; font: 400 12px/18px var(--font-mono); color: var(--text); outline: none; }

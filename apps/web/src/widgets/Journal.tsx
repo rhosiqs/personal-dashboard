@@ -82,7 +82,7 @@ export function Journal() {
         {days.map((d) => (
           <section key={d.key} style={{ marginBottom: 8 }}>
             <div className="row" style={{ margin: "6px 0 4px" }}>
-              <span className="label">{fmtDayHeader(d.key)}</span>
+              <span className="label date">{fmtDayHeader(d.key)}</span>
               <span className="grow" style={{ borderTop: "1px solid var(--line)" }} />
               <button className="icon-btn sm" aria-label={`Download day ${d.key}`} title="Download day" onClick={() => downloadDay(d.key)}><Download size={14} /></button>
             </div>
@@ -167,7 +167,7 @@ function CloseDraftDialog({ draft, onSave, onDiscard, onCancel }: { draft: Journ
     <Dialog title="Save this draft as an entry?" onClose={onCancel}
       footer={<><button className="btn" onClick={onCancel}>Cancel</button><button className="btn c-red" onClick={onDiscard}>Discard</button><button className="btn primary" onClick={() => onSave(title)}>Save entry</button></>}>
       <label className="field"><span>Title (optional)</span>
-        <input className="input" value={title} data-autofocus maxLength={300} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onSave(title); }} />
+        <input className="input" value={title} data-autofocus maxLength={300} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onSave(title); } }} />
       </label>
       <div className="caption">Discard deletes the draft from the server.</div>
     </Dialog>

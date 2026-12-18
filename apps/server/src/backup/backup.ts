@@ -28,7 +28,10 @@ export function checksum(data: unknown, secrets: unknown) {
   return crypto.createHash("sha256").update(canonical({ data, secrets })).digest("hex");
 }
 
-export async function buildBackup(store: Store) {
+export const WARNING_NO_SECRETS = "Exported without secrets: no tokens, TickTick app ID or secret, calendar addresses or login hash. Importing it keeps the importing server's own secrets.";
+
+export async function buildBackup(store: Store, opts: { secrets?: boolean } = {}) {
+  const withSecrets = opts.secrets !== false;
   const index = store.get("notebook");
   const files: Record<string, string> = {};
   for (const f of index.files) {
@@ -50,16 +53,16 @@ export async function buildBackup(store: Store) {
     notebook: { index, files },
     ...(Object.keys(images).length ? { images } : {}),
   };
-  const secrets = store.getSecrets();
+  const secrets = withSecrets ? store.getSecrets() : undefined;
   const tz = data.settings.timezone;
   return {
     format: FORMAT,
     formatVersion: FORMAT_VERSION,
     appVersion: APP_VERSION,
     exportedAt: isoInZone(new Date(), tz),
-    warning: WARNING,
+    warning: withSecrets ? WARNING : WARNING_NO_SECRETS,
     data,
-    secrets,
+    ...(secrets ? { secrets } : {}),
     checksum: checksum(data, secrets),
   };
 }
@@ -148,9 +151,10 @@ export class BackupService {
         projects: b.data.projects.projects.length,
         journal: b.data.journal.entries.length,
         notebookFiles: b.data.notebook.index.files.length,
-        calendarUrls: Object.keys(b.secrets.icalUrls).length,
-        ticktickApp: !!b.secrets.ticktickApp,
-        ticktickToken: !!b.secrets.ticktick,
+        calendarUrls: Object.keys(b.secrets?.icalUrls ?? {}).length,
+        ticktickApp: !!b.secrets?.ticktickApp,
+        ticktickToken: !!b.secrets?.ticktick,
+        secretsOmitted: !b.secrets,
         exportedAt: b.exportedAt,
       },
     };
@@ -232,7 +236,7 @@ export class BackupService {
         const file = path.join(imgDir, name);
         imgFiles.push([await writeTmp(file, Buffer.from(b64, "base64")), file]);
       }
-      const secrets: Secrets = b.secrets;
+      const secrets: Secrets = b.secrets ?? s.getSecrets();
       const secTmp = await writeTmp(s.secretsPath, JSON.stringify(secrets, null, 2), 0o600);
 
       for (const [tmp, file] of [...imgFiles, ...nbFiles, ...tmps]) await fs.rename(tmp, file);

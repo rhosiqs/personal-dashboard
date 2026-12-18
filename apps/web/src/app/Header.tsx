@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, Expand, Loader2, Plus, Settings as SettingsIcon, Shapes, Shrink, X } from "lucide-react";
+import { AlertCircle, Check, Expand, Grid3x3, LayoutGrid, Loader2, Plus, Settings as SettingsIcon, Shapes, Shrink, X } from "lucide-react";
 import { togglePageFullscreen, usePageFullscreen } from "./pageFullscreen";
 import { defaultWidgetConfig, elementKinds, tabOf, tabsOf, widgetTitles, widgetTypes, type Layout, type WidgetType } from "@pd/shared";
 import { store, useDoc, useStore } from "../lib/store";
@@ -104,9 +104,14 @@ function TabStrip({ editing }: { editing: boolean }) {
   const active = useActiveTab();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [del, setDel] = useState<string | null>(null);
-  const add = () => {
+  const [addMenu, setAddMenu] = useState(false);
+  const add = (kind: "board" | "whiteboard") => {
     const id = `tab-${uid(6)}`;
-    store.update("layout", (l) => { l.tabs = [...tabsOf(l), { id, name: `Board ${tabsOf(l).length + 1}` }]; });
+    setAddMenu(false);
+    store.update("layout", (l) => {
+      const n = tabsOf(l).length + 1;
+      l.tabs = [...tabsOf(l), kind === "whiteboard" ? { id, name: `Whiteboard ${n}`, kind } : { id, name: `Board ${n}` }];
+    });
     setActiveTab(id, tabs[0].id);
     setRenaming(id);
   };
@@ -138,7 +143,17 @@ function TabStrip({ editing }: { editing: boolean }) {
           )}
         </span>
       ))}
-      <button className="tab-add" aria-label="Add board tab" title="Add board tab" onClick={add}><Plus size={12} /></button>
+      <span style={{ position: "relative", display: "inline-flex" }}>
+        <button className="tab-add" aria-label="Add tab" title="Add tab" aria-expanded={addMenu} onClick={() => setAddMenu((o) => !o)}><Plus size={12} /></button>
+        {addMenu && (
+          <Popover float onClose={() => setAddMenu(false)} style={{ top: 20, left: 0, width: 240 }} label="Add tab">
+            <div className="menu">
+              <button onClick={() => add("board")}><LayoutGrid size={14} /><span>Board<span className="caption" style={{ display: "block" }}>Widgets lined up, no overlap</span></span></button>
+              <button onClick={() => add("whiteboard")}><Grid3x3 size={14} /><span>Whiteboard<span className="caption" style={{ display: "block" }}>Dot grid, pan with middle or Shift + right drag</span></span></button>
+            </div>
+          </Popover>
+        )}
+      </span>
       {delTab && <Confirm title={`Delete tab "${delTab.name}"?`} confirmLabel="Delete tab"
         text="Its widgets are hidden, not deleted (bring them back with Add widget). Its text boxes, notes and shapes are deleted."
         onCancel={() => setDel(null)} onConfirm={() => { remove(delTab.id); setDel(null); }} />}

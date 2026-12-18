@@ -97,7 +97,17 @@ class AppStore {
     }
   }
 
-  get hasPending() { return Object.keys(this.timers).length > 0 || this.inflight.size > 0 || this.extraBusy > 0; }
+  /** Documents whose last save failed and wait for a retry: still unsaved. */
+  private retrying = new Set<SimpleDoc>();
+  /** Unsaved work kept outside the documents (Notebook files, drafts), by a key the owner picks. */
+  private dirtyKeys = new Set<string>();
+  markDirty(key: string, dirty: boolean) {
+    if (dirty === this.dirtyKeys.has(key)) return;
+    if (dirty) this.dirtyKeys.add(key); else this.dirtyKeys.delete(key);
+  }
+  get hasPending() {
+    return Object.keys(this.timers).length > 0 || this.inflight.size > 0 || this.extraBusy > 0 || this.retrying.size > 0 || this.dirtyKeys.size > 0;
+  }
 
   private async flush(name: SimpleDoc) {
     if (this.inflight.has(name)) { this.pendingAfter.add(name); return; }
@@ -112,8 +122,10 @@ class AppStore {
         this.pendingAfter.add(name);
       }
       this.failures = 0;
+      this.retrying.delete(name);
     } catch (e) {
       const err = e as ApiError;
+      this.retrying.delete(name);
       if (err.status === 409) {
         const cur = (err.body as { current?: unknown })?.current;
         if (cur) (this.docs as Record<string, unknown>)[name] = cur;
@@ -124,6 +136,7 @@ class AppStore {
         try { (this.docs as Record<string, unknown>)[name] = await api("GET", `/api/${name}`); } catch { /* ignore */ }
       } else if (err.status !== 401) {
         this.inflight.delete(name);
+        this.retrying.add(name);
         this.retryLater(name);
         this.emit();
         return;
@@ -197,7 +210,7 @@ export function useDoc<K extends keyof DocMap>(name: K): DocMap[K] {
 
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", (e) => {
-    if (store.hasPending) { store.flushAll(); e.preventDefault(); }
+    if (store.hasPending) { store.flushAll(); e.preventDefault(); e.returnValue = ""; }
   });
   window.addEventListener("focus", () => { void store.refreshFromServer(); });
 }

@@ -7,8 +7,12 @@ let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
 
 export async function api<T = unknown>(
-  method: string, path: string, body?: unknown, opts: { ifMatch?: number; signal?: AbortSignal } = {},
+  method: string, path: string, body?: unknown, opts: { ifMatch?: number; signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<T> {
+  // A request that never answers (a stuck proxy or server) must fail, or the caller waits forever and
+  // every later save queues behind it ("Saving…" until reload).
+  const timeout = AbortSignal.timeout(opts.timeoutMs ?? 45_000);
+  const signal = !opts.signal ? timeout : typeof AbortSignal.any === "function" ? AbortSignal.any([opts.signal, timeout]) : opts.signal;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["content-type"] = "application/json";
   if (opts.ifMatch !== undefined) headers["if-match"] = String(opts.ifMatch);
@@ -16,10 +20,10 @@ export async function api<T = unknown>(
   try {
     res = await fetch(path, {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: "same-origin", cache: "no-store", signal: opts.signal,
+      credentials: "same-origin", cache: "no-store", signal,
     });
   } catch (e) {
-    if ((e as Error).name === "AbortError") throw e;
+    if ((e as Error).name === "AbortError" && opts.signal?.aborted) throw e;
     throw new ApiError(0, "Offline");
   }
   const text = await res.text();

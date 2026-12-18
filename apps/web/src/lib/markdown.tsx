@@ -1,12 +1,16 @@
 import { memo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeHighlight from "rehype-highlight";
 
-// Raw HTML is never rendered (react-markdown ignores it without rehype-raw); sanitise the rest.
+// Common inline and block HTML in Markdown is rendered (rehype-raw), then sanitised against an allowlist:
+// GitHub's list plus <mark>, <u>, <small> and friends. No scripts, styles, event handlers, iframes or forms.
+const EXTRA_TAGS = ["mark", "u", "small", "big", "abbr", "cite", "dfn", "center", "font", "figure", "figcaption", "caption", "time", "wbr", "col", "colgroup", "address"];
 const schema = {
   ...defaultSchema,
+  tagNames: [...(defaultSchema.tagNames ?? []), ...EXTRA_TAGS],
   attributes: {
     ...defaultSchema.attributes,
     code: [...(defaultSchema.attributes?.code ?? []), ["className", /^language-./]],
@@ -43,9 +47,8 @@ export const Markdown = memo(function Markdown({ text, className, onToggleTask }
     <div className={`md ${className ?? ""}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[[rehypeSanitize, schema], [rehypeHighlight, { detect: false, ignoreMissing: true }]]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, schema], [rehypeHighlight, { detect: false, ignoreMissing: true }]]}
         components={components}
-        skipHtml
       >
         {text}
       </ReactMarkdown>

@@ -87,8 +87,8 @@ export async function buildApp(cfg: Config, opts: { log?: (line: string) => void
   app.addHook("onClose", async () => { system.stop(); });
 
   const backup = new BackupService(store, () => { calendar.clear(); ticktick.invalidate(); });
-  app.get("/api/export", async (_req, reply) => {
-    const b = await buildBackup(store);
+  app.get<{ Querystring: { secrets?: string } }>("/api/export", async (req, reply) => {
+    const b = await buildBackup(store, { secrets: req.query.secrets !== "0" });
     reply.header("content-type", "application/json; charset=utf-8");
     reply.header("content-disposition", `attachment; filename="${backupFileName(store.get("settings").timezone)}"`);
     reply.header("cache-control", "no-store");

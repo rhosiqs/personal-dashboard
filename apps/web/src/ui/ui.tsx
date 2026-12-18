@@ -82,13 +82,17 @@ export function Dialog({ title, children, footer, onClose, role = "dialog", widt
   title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; role?: "dialog" | "alertdialog"; width?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Keep the latest onClose without re-running the focus effect on every render (that re-focused the
+  // first field and re-selected its text on each keystroke).
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const el = ref.current!;
     const focusables = () => Array.from(el.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).filter((x) => !x.hasAttribute("disabled"));
     (el.querySelector<HTMLElement>("[data-autofocus]") ?? focusables()[0])?.focus();
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); onClose(); }
+      if (e.key === "Escape") { e.stopPropagation(); closeRef.current(); }
       if (e.key === "Tab") {
         const f = focusables(); if (!f.length) return;
         if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
@@ -97,10 +101,19 @@ export function Dialog({ title, children, footer, onClose, role = "dialog", widt
     };
     document.addEventListener("keydown", key, true);
     return () => { document.removeEventListener("keydown", key, true); prev?.focus?.(); };
-  }, [onClose]);
+  }, []);
   return createPortal(
     <div className="scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={ref} className="dialog" role={role} aria-modal="true" aria-label={title} style={width ? { width: `min(${width}px, 100%)` } : undefined}>
+      <div ref={ref} className="dialog" role={role} aria-modal="true" aria-label={title} style={width ? { width: `min(${width}px, 100%)` } : undefined}
+        onKeyDown={(e) => {
+          // Enter in a one-line field confirms the dialog (its primary button), unless the field handled it.
+          const t = e.target as HTMLElement;
+          if (e.key !== "Enter" || e.defaultPrevented || e.nativeEvent.isComposing || e.shiftKey || t.tagName !== "INPUT") return;
+          const type = (t as HTMLInputElement).type;
+          if (["checkbox", "radio", "button", "submit", "file", "color", "range"].includes(type)) return;
+          const btn = ref.current?.querySelector<HTMLButtonElement>(".d-foot .btn.primary:not([disabled])");
+          if (btn) { e.preventDefault(); btn.click(); }
+        }}>
         <div className="d-body scroll">
           <h2>{title}</h2>
           {children}

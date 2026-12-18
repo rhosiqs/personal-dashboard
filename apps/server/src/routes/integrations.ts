@@ -58,6 +58,17 @@ export function registerCalendarRoutes(app: FastifyInstance, store: Store, cal: 
     },
   );
 
+  /** New order of the sources (Settings list, drag to reorder). Unknown ids are ignored; missing ones keep their place at the end. */
+  app.put<{ Body: { ids?: unknown } }>("/api/calendar/sources-order", async (req, reply) => {
+    const ids = req.body?.ids;
+    if (!Array.isArray(ids) || !ids.every((x) => typeof x === "string")) return reply.code(400).send({ error: "ids must be a list of source ids" });
+    const settings = await store.update("settings", (d) => {
+      const pos = (id: string) => { const i = (ids as string[]).indexOf(id); return i < 0 ? Infinity : i; };
+      d.calendarSources = [...d.calendarSources].sort((a, b) => { const x = pos(a.id), y = pos(b.id); return x === y ? 0 : x < y ? -1 : 1; });
+    });
+    return { settings };
+  });
+
   app.delete<{ Params: { id: string } }>("/api/calendar/sources/:id", async (req) => {
     const id = req.params.id;
     await store.updateSecrets((s) => { delete s.icalUrls[id]; });

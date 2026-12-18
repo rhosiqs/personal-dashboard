@@ -9,6 +9,8 @@ import type { Config } from "../config.js";
  */
 export const TT_DEFAULT = { auth: "https://ticktick.com", api: "https://api.ticktick.com/open/v1" };
 
+type TaskResult = { at: number; tasks: TTTask[]; projects: TTProject[]; inboxId: string | null };
+
 export class TickTickError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -57,7 +59,10 @@ export function normaliseTask(t: RawTask): TTTask {
 
 export class TickTickClient {
   private chain: Promise<unknown> = Promise.resolve();
-  private taskCache: { at: number; tasks: TTTask[]; projects: TTProject[]; inboxId: string | null } | null = null;
+  /** Results per kind ("open", or "done:<tz>" with today's completed tasks), kept 30 s. */
+  private taskCache = new Map<string, TaskResult>();
+  /** A fetch already running: every caller shares it instead of queueing another full fetch. */
+  private taskInflight = new Map<string, Promise<TaskResult>>();
   private backoffUntil = 0;
   private pendingStates = new Map<string, number>();
   needsReconnect = false;
@@ -74,7 +79,7 @@ export class TickTickClient {
     return null;
   }
 
-  invalidate() { this.taskCache = null; }
+  invalidate() { this.taskCache.clear(); }
 
   // ---- OAuth ---------------------------------------------------------------
   authorizeUrl(): string {
@@ -196,7 +201,7 @@ export class TickTickClient {
     return p;
   }
 
-  async projects(): Promise<{ projects: TTProject[]; inboxId: string | null }> {
+  async projects(): Promise<{ projects: TTProject[]; inboxId: string | null; inboxTasks?: RawTask[] }> {
     const raw = await this.call<RawProject[]>("GET", "/project");
     const inbox = await this.call<{ project?: RawProject; tasks?: RawTask[] }>("GET", "/project/inbox/data").catch(() => null);
     const inboxId = inbox?.project?.id ?? inbox?.tasks?.[0]?.projectId ?? "inbox";
@@ -204,15 +209,28 @@ export class TickTickClient {
       { id: inboxId, name: "Inbox", isInbox: true },
       ...raw.filter((p) => p.kind !== "NOTE").map((p) => ({ id: p.id, name: p.name, color: p.color, isInbox: false, closed: p.closed })),
     ];
-    return { projects, inboxId };
+    return { projects, inboxId, inboxTasks: inbox ? inbox.tasks ?? [] : undefined };
   }
 
   /** Open tasks from all lists and Inbox; cached 30 s. */
-  async tasks(force = false, includeCompletedToday = false, timezone = "UTC") {
-    if (!force && this.taskCache && Date.now() - this.taskCache.at < 30_000 && !includeCompletedToday) return this.taskCache;
-    const { projects, inboxId } = await this.projects();
+  async tasks(force = false, includeCompletedToday = false, timezone = "UTC"): Promise<TaskResult> {
+    const key = includeCompletedToday ? `done:${timezone}` : "open";
+    const cached = this.taskCache.get(key);
+    if (!force && cached && Date.now() - cached.at < 30_000) return cached;
+    // Many browser tabs (or one tab refocused many times) asking at once get the same single fetch.
+    const running = this.taskInflight.get(key);
+    if (running) return running;
+    const p = this.fetchTasks(includeCompletedToday, timezone).then((r) => { this.taskCache.set(key, r); return r; });
+    this.taskInflight.set(key, p);
+    try { return await p; } finally { this.taskInflight.delete(key); }
+  }
+
+  private async fetchTasks(includeCompletedToday: boolean, timezone: string): Promise<TaskResult> {
+    const { projects, inboxId, inboxTasks } = await this.projects();
     const tasks: TTTask[] = [];
     for (const p of projects.filter((x) => !x.closed)) {
+      // Inbox was already fetched with the list of projects.
+      if (p.isInbox && inboxTasks) { for (const t of inboxTasks) tasks.push(normaliseTask(t)); continue; }
       const path = p.isInbox ? "/project/inbox/data" : `/project/${encodeURIComponent(p.id)}/data`;
       const data = await this.call<{ tasks?: RawTask[] }>("GET", path).catch((e) => {
         if (e instanceof TickTickError && e.status === 401) throw e;
@@ -228,7 +246,6 @@ export class TickTickClient {
       for (const t of done ?? []) tasks.push(normaliseTask({ ...t, status: 2 }));
     }
     const result = { at: Date.now(), tasks, projects, inboxId };
-    if (!includeCompletedToday) this.taskCache = result;
     this.lastSync = new Date().toISOString();
     return result;
   }

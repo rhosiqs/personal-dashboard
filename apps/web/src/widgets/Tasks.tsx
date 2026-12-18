@@ -68,12 +68,13 @@ export function Tasks() {
         {wide && synced !== null && <span className="caption mono" style={{ marginRight: 4 }}>TickTick · synced {synced === 0 ? "just now" : `${synced} min ago`}</span>}
         <button className="icon-btn sm" aria-label="Refresh tasks" title="Refresh" onClick={refresh} disabled={busy}><RefreshCw size={16} className={busy ? "spin" : undefined} /></button>
       </HeaderActions>
-      <div className="row w-pad" style={{ paddingBottom: 8, flexWrap: "wrap", rowGap: 6 }}>
+      {/* One row: view, list filter (with "Show completed today" inside) and New task, which never wraps below. */}
+      <div className="row w-pad" style={{ paddingBottom: 8, flexWrap: "nowrap", minWidth: 0 }}>
         <Segmented label="Task view" value={view} onChange={(v) => setConfig({ view: v })}
           options={[{ value: "matrix", label: "Matrix" }, { value: "due", label: width < 420 ? "Due" : "By due date" }, { value: "priority", label: width < 420 ? "Priority" : "By priority" }]} />
         <span style={{ position: "relative" }}>
           <button className="btn small" aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
-            <ListFilter size={14} />{listFilter.length === 0 ? "All lists" : `${listFilter.length} list${listFilter.length > 1 ? "s" : ""}`}
+            <ListFilter size={14} />{width < 360 ? null : listFilter.length === 0 ? (showCompleted ? "All lists +done" : "All lists") : `${listFilter.length} list${listFilter.length > 1 ? "s" : ""}${showCompleted ? " +done" : ""}`}
           </button>
           {filterOpen && (
             <Popover float onClose={() => setFilterOpen(false)} style={{ top: 32, left: 0, width: 220 }} label="Filter lists">
@@ -84,15 +85,14 @@ export function Tasks() {
                     <input type="checkbox" readOnly checked={listFilter.includes(p.id)} tabIndex={-1} /><span className="ellipsis">{p.name}</span>
                   </button>
                 ))}
+                <div className="menu-sep" role="separator" />
+                <button onClick={() => setConfig({ showCompletedToday: !showCompleted })}><input type="checkbox" readOnly checked={showCompleted} tabIndex={-1} />Show completed today</button>
               </div>
             </Popover>
           )}
         </span>
-        <label className="row caption" style={{ gap: 6, fontSize: 12 }}>
-          <input type="checkbox" checked={showCompleted} onChange={(e) => setConfig({ showCompletedToday: e.target.checked })} />Show completed today
-        </label>
         <span className="grow" />
-        <button className="btn small primary" onClick={() => setForm({})}><Plus size={14} />New task</button>
+        <button className="btn small primary" style={{ flex: "none" }} onClick={() => setForm({})} aria-label="New task" title="New task"><Plus size={14} />{width >= 300 && "New task"}</button>
       </div>
       {st.error && (
         <div className="banner error" role="alert" style={{ margin: "0 12px 8px" }}><AlertCircle size={16} /><span className="grow">Sync failed: {st.error}</span><button className="linkish" onClick={refresh}>Retry</button></div>
@@ -201,7 +201,7 @@ function dueInfo(t: TTTask, tz: string, hour12: boolean, now: number) {
   const key = dateKeyInZone(d, tz);
   const overdue = t.status === "open" && (key < today || (!t.isAllDay && d.getTime() < now));
   const dayText = key === today ? "Today" : key === addDaysToKey(today, 1) ? "Tomorrow" : key === addDaysToKey(today, -1) ? "Yesterday"
-    : new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short" }).format(d);
+    : new Intl.DateTimeFormat("en-US", { timeZone: tz, day: "numeric", month: "short" }).format(d);
   const text = t.isAllDay ? dayText : `${dayText} ${fmtTime(d, tz, hour12)}`;
   return { key, overdue, text };
 }
@@ -349,7 +349,7 @@ function TaskForm({ task, projects, inboxId, onClose }: { task?: TTTask; project
       <button className="btn primary" onClick={save} disabled={!title.trim()}>{task ? "Save" : "Create task"}</button>
     </>}>
       <label className="field"><span>Title</span><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} data-autofocus maxLength={500}
-        onKeyDown={(e) => { if (e.key === "Enter") save(); }} /></label>
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (title.trim()) save(); } }} /></label>
       <label className="field"><span>Notes (Markdown)</span><textarea className="textarea" rows={4} value={content} onChange={(e) => setContent(e.target.value)} /></label>
       <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
         <label className="field" style={{ flex: "1 1 140px" }}><span>Due date</span><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>

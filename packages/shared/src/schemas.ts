@@ -64,6 +64,8 @@ export const Settings = z.object({
     fontScale: z.number().min(FONT_SCALE_MIN).max(FONT_SCALE_MAX),
     /** Show the board tab strip while the page is in full screen. Missing = hidden. */
     tabsInFullscreen: z.boolean().optional(),
+    /** Hide the title (and its icon) in every widget's header; the buttons stay. Missing = shown. */
+    hideTitles: z.boolean().optional(),
   }).default({ fontScale: 1 }),
   clock: z.object({ hour12: z.boolean(), showSeconds: z.boolean() }),
   calendarSources: z.array(CalendarSource),
@@ -108,7 +110,8 @@ export const Widget = z.object({
 export type Widget = z.infer<typeof Widget>;
 
 /** A board tab: the dashboard has one or more boards, switched in the top bar. */
-export const BoardTab = z.object({ id: z.string().min(1).max(64), name: z.string().max(40) });
+// kind "whiteboard": dot grid, edge to edge, larger than the window and panned (middle or Shift + right drag).
+export const BoardTab = z.object({ id: z.string().min(1).max(64), name: z.string().max(40), kind: z.enum(["board", "whiteboard"]).optional() });
 export type BoardTab = z.infer<typeof BoardTab>;
 export const DEFAULT_TABS: BoardTab[] = [{ id: "main", name: "Board" }];
 
@@ -175,7 +178,8 @@ export const QuickLinks = z.object({
   ...revFields,
   groups: z.array(
     // widgetId: which Quick links widget owns the group (missing = the original "quicklinks" widget).
-    z.object({ id: z.string().min(1), widgetId: z.string().min(1).optional(), name: z.string().max(80), order: z.number(), links: z.array(QuickLink) }),
+    // loose: the widget's links without a group, shown first with no group heading.
+    z.object({ id: z.string().min(1), widgetId: z.string().min(1).optional(), name: z.string().max(80), order: z.number(), links: z.array(QuickLink), loose: z.boolean().optional() }),
   ),
 });
 export type QuickLinks = z.infer<typeof QuickLinks>;
@@ -365,7 +369,8 @@ export const Backup = z.object({
     /** Uploaded board images, file name -> base64. Missing in older backups. */
     images: z.record(z.string().regex(IMAGE_NAME_RE), z.string()).optional(),
   }),
-  secrets: Secrets,
+  /** Missing when the file was exported without secrets; importing it keeps this server's secrets. */
+  secrets: Secrets.optional(),
   checksum: z.string(),
 });
 export type Backup = z.infer<typeof Backup>;
