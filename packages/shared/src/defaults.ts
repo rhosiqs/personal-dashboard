@@ -18,6 +18,12 @@ export const minSizes: Record<WidgetType, { w: number; h: number }> = {
   stopwatch: { w: 160, h: 140 },
   notebook: { w: 400, h: 300 },
   worldclock: { w: 200, h: 140 },
+  server: { w: 300, h: 240 },
+};
+
+/** Size a newly added widget starts at, where the general 360 x 240 is too small. */
+export const newWidgetSizes: Partial<Record<WidgetType, { w: number; h: number }>> = {
+  server: { w: 760, h: 560 },
 };
 
 export const widgetTitles: Record<WidgetType, string> = {
@@ -33,6 +39,7 @@ export const widgetTitles: Record<WidgetType, string> = {
   stopwatch: "Stopwatch",
   notebook: "Notebook",
   worldclock: "World clock",
+  server: "Server status",
 };
 
 export function defaultWidgetConfig(type: WidgetType): Record<string, unknown> {

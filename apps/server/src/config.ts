@@ -11,6 +11,8 @@ export type Config = {
   loginPassword?: string;
   webDir?: string;
   version: string;
+  /** Where the host's /proc, /sys and / are visible (Server status widget); default from HOST_PROC/HOST_SYS/HOST_ROOT. */
+  hostPaths?: { proc: string; sys: string; root: string };
   /** Upstream overrides for tests. */
   ticktickBase?: { auth: string; api: string };
   fetchImpl?: typeof fetch;
