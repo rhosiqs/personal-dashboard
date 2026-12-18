@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from "react";
 import { ArrowDownToLine, ArrowUpToLine, Copy, Trash2 } from "lucide-react";
-import { sourceColors, type BoardElement, type ElementKind } from "@pd/shared";
+import { IMAGE_MAX_BYTES, sourceColors, type BoardElement, type ElementKind } from "@pd/shared";
 import { store } from "../lib/store";
 import { cx, uid } from "../lib/util";
 
@@ -24,7 +24,7 @@ function useSelected() {
 
 export const elementLabels: Record<ElementKind, string> = {
   text: "Text box", note: "Sticky note", rect: "Rectangle", ellipse: "Ellipse", triangle: "Triangle", diamond: "Diamond",
-  star: "Star", line: "Line", arrow: "Arrow", "double-arrow": "Double arrow", symbol: "Symbol",
+  star: "Star", line: "Line", arrow: "Arrow", "double-arrow": "Double arrow", symbol: "Symbol", image: "Image",
 };
 export const symbolGlyphs = ["✓", "✗", "★", "♥", "!", "?", "➜", "●", "■", "▲", "☐", "☑", "⚠", "⏰", "📌", "💡"];
 
@@ -40,7 +40,10 @@ const defaults: Record<ElementKind, Partial<BoardElement> & { w: number; h: numb
   arrow: { w: 200, h: 0 },
   "double-arrow": { w: 200, h: 0 },
   symbol: { w: 64, h: 64, glyph: "✓", color: "green" },
+  image: { w: 320, h: 240 },
 };
+/** Symbols and images keep their proportions on corner drags (Shift: free); other boxes the other way round. */
+const keepsRatio = (k: ElementKind) => k === "symbol" || k === "image";
 
 /** Add an element to a tab, near the top of what is on screen, and select it. */
 export function insertElement(kind: ElementKind, tab: string, glyph?: string) {
@@ -57,6 +60,45 @@ export function insertElement(kind: ElementKind, tab: string, glyph?: string) {
     l.elements = [...list, { ...d, id, tab, kind, x, y: yy, ...(glyph ? { glyph } : {}), z } as BoardElement];
   });
   selectElement(id);
+}
+
+function naturalSize(f: File): Promise<{ w: number; h: number }> {
+  return new Promise((ok, fail) => {
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); if (img.naturalWidth) ok({ w: img.naturalWidth, h: img.naturalHeight }); else fail(new Error("empty")); };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(new Error("decode")); };
+    img.src = url;
+  });
+}
+
+/** Upload image files (drop, paste or file picker) and place them on a tab; `at` is the drop point in reference px. */
+export async function addImageFiles(files: File[], tab: string, kx: number, at?: { x: number; y: number }) {
+  let off = 0;
+  for (const f of files) {
+    if (!/^image\/(png|jpeg|gif|webp)$/.test(f.type)) { store.showToast({ text: `${f.name || "File"}: only PNG, JPEG, GIF and WebP images can be added`, kind: "error" }); continue; }
+    if (f.size > IMAGE_MAX_BYTES) { store.showToast({ text: `${f.name || "Image"} is larger than 10 MB`, kind: "error" }); continue; }
+    let nat = { w: 320, h: 240 };
+    nat = await naturalSize(f).catch(() => nat);
+    const res = await fetch("/api/images", { method: "POST", headers: { "content-type": f.type }, body: f });
+    if (!res.ok) { const j = await res.json().catch(() => ({})); store.showToast({ text: `Could not upload ${f.name || "image"}: ${(j as { error?: string }).error ?? res.status}`, kind: "error" }); continue; }
+    const { name } = (await res.json()) as { name: string };
+    // At most 480 px on screen either way, proportions kept.
+    // Tiny pictures grow until their short side is 24 px; proportions are always kept.
+    const sc = Math.min(Math.max(Math.min(1, 480 / nat.w, 480 / nat.h), 24 / Math.min(nat.w, nat.h)), 480 / Math.max(nat.w, nat.h));
+    const wPx = Math.round(nat.w * sc), h = Math.round(nat.h * sc);
+    const w = Math.round(wPx / kx);
+    const id = `el-${uid(8)}`;
+    const boardTop = document.querySelector(".board")?.getBoundingClientRect().top ?? 0;
+    const x = Math.round((at ? at.x - w / 2 : (REF_W - w) / 2) + off);
+    const y = Math.max(0, Math.round((at ? at.y - h / 2 : Math.max(0, -boardTop) + 80) + off));
+    off += 24;
+    store.update("layout", (l) => {
+      const list = l.elements ?? [];
+      l.elements = [...list, { id, tab, kind: "image", x, y, w, h, image: name, z: list.reduce((m, e) => Math.max(m, e.z), 0) + 1 }];
+    });
+    selectElement(id);
+  }
 }
 
 function updateEl(id: string, fn: (e: BoardElement, all: BoardElement[]) => void) {
@@ -83,7 +125,7 @@ function noteBg(c?: string) {
 }
 
 type Geo = { x: number; y: number; w: number; h: number };
-type Gesture = { id: string; kind: "move" | "nw" | "ne" | "sw" | "se" | "start" | "end"; px: number; py: number; st: Geo; pointerId: number };
+type Gesture = { id: string; kind: "move" | "nw" | "ne" | "sw" | "se" | "n" | "s" | "e" | "w" | "start" | "end"; elKind: ElementKind; px: number; py: number; st: Geo; pointerId: number };
 
 export function ElementsLayer({ elements, kx, editing }: { elements: BoardElement[]; kx: number; editing: boolean }) {
   const sel = useSelected();
@@ -130,7 +172,7 @@ export function ElementsLayer({ elements, kx, editing }: { elements: BoardElemen
     e.preventDefault(); e.stopPropagation();
     selectElement(el.id);
     e.currentTarget.setPointerCapture(e.pointerId);
-    g.current = { id: el.id, kind, px: e.clientX, py: e.clientY, st: { x: el.x, y: el.y, w: el.w, h: el.h }, pointerId: e.pointerId };
+    g.current = { id: el.id, kind, elKind: el.kind, px: e.clientX, py: e.clientY, st: { x: el.x, y: el.y, w: el.w, h: el.h }, pointerId: e.pointerId };
   };
   const move = (e: RPointerEvent<Element>) => {
     const G = g.current;
@@ -145,10 +187,20 @@ export function ElementsLayer({ elements, kx, editing }: { elements: BoardElemen
       case "start": n = { x: snap(s.x + dx), y: Math.max(0, snap(s.y + dy)), w: 0, h: 0 }; n.w = s.x + s.w - n.x; n.h = s.y + s.h - n.y; break;
       case "end": n = { ...s, w: snap(s.w + dx), h: Math.max(-s.y, snap(s.h + dy)) }; break;
       default: {
-        const right = G.kind === "ne" || G.kind === "se", bottom = G.kind === "sw" || G.kind === "se";
-        const w = Math.max(MIN, snap(right ? s.w + dx : s.w - dx));
-        const h = Math.max(MIN, snap(bottom ? s.h + dy : s.h - dy));
-        n = { w, h, x: right ? s.x : s.x + s.w - w, y: bottom ? s.y : Math.max(0, s.y + s.h - h) };
+        // Edges stretch one way (like Canva); corners both ways.
+        const k = G.kind;
+        const hx = k.includes("e") ? 1 : k.includes("w") ? -1 : 0;
+        const hy = k.includes("s") ? 1 : k.includes("n") ? -1 : 0;
+        let w = hx ? Math.max(MIN, s.w + hx * dx) : s.w;
+        let h = hy ? Math.max(MIN, s.h + hy * dy) : s.h;
+        const corner = hx !== 0 && hy !== 0;
+        if (corner && keepsRatio(G.elKind) !== e.shiftKey) {
+          // Same proportions on screen: grow by the larger of the two pulls.
+          const f = Math.max((w * kx) / Math.max(1, s.w * kx), h / Math.max(1, s.h));
+          w = Math.max(MIN, s.w * f); h = Math.max(MIN, s.h * f);
+        } else { w = snap(w); h = snap(h); }
+        w = Math.round(w); h = Math.round(h);
+        n = { w, h, x: hx === -1 ? s.x + s.w - w : s.x, y: hy === -1 ? Math.max(0, s.y + s.h - h) : s.y };
       }
     }
     // Shift keeps lines horizontal, vertical or at 45°.
@@ -231,12 +283,22 @@ function ElementView({ el, geo, kx, editing, selected, z, onDown, gesture }: {
       style={{ left, top, width, [isTextual(el.kind) ? "minHeight" : "height"]: height, zIndex: z, color, background: el.kind === "note" ? noteBg(el.color) : undefined }}
       onPointerDown={editing ? onDown(el, "move") : undefined} {...(editing ? gesture : {})}>
       {isTextual(el.kind) ? <ElementText el={el} editing={editing} />
-        : el.kind === "symbol" ? <span className="el-glyph" style={{ fontSize: el.fontSize ?? Math.max(12, Math.min(width, height) * 0.8) }}>{el.glyph ?? "✓"}</span>
+        : el.kind === "symbol" ? <Glyph glyph={el.glyph ?? "✓"} />
+          : el.kind === "image" ? (el.image ? <img className="el-img" src={`/api/images/${el.image}`} alt="" draggable={false} /> : null)
           : <Shape kind={el.kind} />}
-      {selected && (["nw", "ne", "sw", "se"] as const).map((k) => (
+      {selected && (["nw", "ne", "sw", "se", "n", "s", "e", "w"] as const).map((k) => (
         <div key={k} className={`el-handle el-h-${k}`} data-handle={k} onPointerDown={onDown(el, k)} {...gesture} />
       ))}
     </div>
+  );
+}
+
+/** A symbol drawn to fill its box: stretching the box stretches the symbol (like Canva). */
+function Glyph({ glyph }: { glyph: string }) {
+  return (
+    <svg className="el-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+      <text x="50" y="54" textAnchor="middle" dominantBaseline="central" fontSize="96" fill="currentColor">{glyph}</text>
+    </svg>
   );
 }
 
@@ -288,12 +350,14 @@ function Toolbar({ el, geo, kx, all }: { el: BoardElement; geo: Geo; kx: number;
   const x = Math.min(geo.x, geo.x + (isLine(el.kind) ? geo.w : 0)) * kx;
   const yTop = Math.min(geo.y, geo.y + (isLine(el.kind) ? geo.h : 0));
   const top = yTop > 44 ? yTop - 40 : Math.max(geo.y, geo.y + geo.h) + 12;
-  const hasSize = isTextual(el.kind) || el.kind === "symbol";
-  const size = el.fontSize ?? (el.kind === "note" ? 15 : el.kind === "text" ? 18 : Math.round(Math.max(12, Math.min(geo.w * kx, geo.h) * 0.8)));
+  const hasSize = isTextual(el.kind);
+  const hasColour = el.kind !== "image";
+  const size = el.fontSize ?? (el.kind === "note" ? 15 : 18);
   const [hex, setHex] = useState(el.color?.startsWith("#") ? el.color : "");
   return (
     <div className="el-toolbar" role="toolbar" aria-label={`${elementLabels[el.kind]} tools`} style={{ left: Math.max(0, x), top, zIndex: 49 }}
       onPointerDown={(e) => e.stopPropagation()}>
+      {hasColour && <>
       <button className={cx("el-swatch", !el.color && "on")} title="Text colour" aria-label="Colour: text colour" style={{ background: "var(--text)" }}
         onClick={() => updateEl(el.id, (e) => { delete e.color; })} />
       {sourceColors.map((c) => (
@@ -302,6 +366,7 @@ function Toolbar({ el, geo, kx, all }: { el: BoardElement; geo: Geo; kx: number;
       ))}
       <input className="input el-hex" aria-label="HEX colour" placeholder="#hex" value={hex} maxLength={7}
         onChange={(e) => { const v = e.target.value; setHex(v); if (/^#[0-9a-f]{6}$/i.test(v)) updateEl(el.id, (x) => { x.color = v.toLowerCase(); }); }} />
+      </>}
       {el.kind === "symbol" && (
         <select className="select el-glyph-pick" aria-label="Symbol" value={el.glyph ?? "✓"} onChange={(e) => updateEl(el.id, (x) => { x.glyph = e.target.value; })}>
           {symbolGlyphs.map((s) => <option key={s} value={s}>{s}</option>)}

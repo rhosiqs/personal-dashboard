@@ -112,7 +112,10 @@ export const BoardTab = z.object({ id: z.string().min(1).max(64), name: z.string
 export type BoardTab = z.infer<typeof BoardTab>;
 export const DEFAULT_TABS: BoardTab[] = [{ id: "main", name: "Board" }];
 
-export const elementKinds = ["text", "note", "rect", "ellipse", "triangle", "diamond", "star", "line", "arrow", "double-arrow", "symbol"] as const;
+export const elementKinds = ["text", "note", "rect", "ellipse", "triangle", "diamond", "star", "line", "arrow", "double-arrow", "symbol", "image"] as const;
+/** Uploaded image file name on the server: id plus extension. */
+export const IMAGE_NAME_RE = /^[A-Za-z0-9_-]{8,64}\.(png|jpg|gif|webp)$/;
+export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const ElementKind = z.enum(elementKinds);
 export type ElementKind = z.infer<typeof ElementKind>;
 /**
@@ -132,6 +135,8 @@ export const BoardElement = z.object({
   color: z.string().max(20).optional(),
   glyph: z.string().max(8).optional(),
   fontSize: z.number().min(8).max(160).optional(),
+  /** Image elements: the uploaded file's name (served at /api/images/<name>). */
+  image: z.string().regex(IMAGE_NAME_RE).optional(),
   z: z.number().int(),
 });
 export type BoardElement = z.infer<typeof BoardElement>;
@@ -330,6 +335,8 @@ export const Backup = z.object({
     journal: Journal,
     timers: Timers,
     notebook: z.object({ index: NotebookIndex, files: z.record(z.string(), z.string()) }),
+    /** Uploaded board images, file name -> base64. Missing in older backups. */
+    images: z.record(z.string().regex(IMAGE_NAME_RE), z.string()).optional(),
   }),
   secrets: Secrets,
   checksum: z.string(),

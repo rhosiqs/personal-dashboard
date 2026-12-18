@@ -263,3 +263,15 @@ html.page-fs { background: var(--ink); }
 .el-swatch.on { outline: 2px solid var(--amber); outline-offset: 1px; }
 .el-hex { width: 70px; height: 22px; font-size: 11px; padding: 0 6px; }
 .el-glyph-pick { height: 22px; font-size: 13px; }
+.el-img { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; -webkit-user-drag: none; }
+.el-h-n { left: calc(50% - 6px); top: -8px; cursor: ns-resize; }
+.el-h-s { left: calc(50% - 6px); bottom: -8px; cursor: ns-resize; }
+.el-h-e { top: calc(50% - 6px); right: -8px; cursor: ew-resize; }
+.el-h-w { top: calc(50% - 6px); left: -8px; cursor: ew-resize; }
+.el-toolbar .el-swatch { flex: none; }
+.el-toolbar .el-glyph-pick { width: auto; flex: none; }
+.el-toolbar .el-hex { flex: none; }
+.board.dropping { outline: 2px dashed var(--amber); outline-offset: -2px; }
+.drop-hint { position: fixed; left: 50%; top: 40px; transform: translateX(-50%); z-index: 60; padding: 6px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--amber); font: 600 13px/18px var(--font-sans); pointer-events: none; }
+.menu-file { display: flex; align-items: center; gap: 6px; padding: 6px 10px; cursor: pointer; border-radius: 6px; font-size: 13px; }
+.menu-file:hover { background: var(--raised); }
