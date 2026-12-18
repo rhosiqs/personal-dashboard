@@ -25,11 +25,21 @@ export function QuickLinks() {
   const [edit, setEdit] = useState<{ group: string; link?: QuickLink } | null>(null);
   const [drag, setDrag] = useState<DragRef>(null);
   const [delGroup, setDelGroup] = useState<string | null>(null);
-  const groups = doc.groups.filter((g) => ownedBy(g, widget)).sort((a, b) => a.order - b.order);
+  // Links without a group live in one "loose" group per widget, shown first with no heading.
+  const groups = doc.groups.filter((g) => ownedBy(g, widget)).sort((a, b) => Number(!!b.loose) - Number(!!a.loose) || a.order - b.order);
+  const loose = groups.find((g) => g.loose);
   const badgeOnly = width < 240;
 
   const upd = (fn: (d: QL) => void) => store.update("quicklinks", fn);
   const addGroup = () => upd((d) => { d.groups.push({ id: uid(), ...(owner ? { widgetId: owner } : {}), name: "New group", order: d.groups.length, links: [] }); });
+  /** The id of this widget's loose group, made on first use. */
+  const looseId = () => {
+    if (loose) return loose.id;
+    const id = uid();
+    upd((d) => { d.groups.push({ id, ...(owner ? { widgetId: owner } : {}), name: "", order: -1, links: [], loose: true }); });
+    return id;
+  };
+  const addLooseLink = () => setEdit({ group: looseId() });
 
   const dropOn = (groupId: string, beforeLink?: string) => (e: DragEvent) => {
     e.preventDefault(); e.stopPropagation();
@@ -57,12 +67,15 @@ export function QuickLinks() {
           {editing ? <Check size={16} /> : <Pencil size={16} />}
         </button>
       </HeaderActions>
-      {groups.length === 0 ? (
-        <EmptyState icon={<Link2 size={24} />} title="No links yet" help="Group the sites you open every day." action={<button className="btn" onClick={() => { addGroup(); setEditing(true); }}><Plus size={14} />Add group</button>} />
+      {groups.length === 0 || (groups.length === 1 && loose && loose.links.length === 0 && !editing) ? (
+        <EmptyState icon={<Link2 size={24} />} title="No links yet" help="Add the sites you open every day, in groups or on their own."
+          action={<span className="row" style={{ justifyContent: "center" }}><button className="btn" onClick={() => { addLooseLink(); setEditing(true); }}><Plus size={14} />Add link</button><button className="btn" onClick={() => { addGroup(); setEditing(true); }}><Plus size={14} />Add group</button></span>} />
       ) : (
         <div className="scroll grow w-pad" style={{ display: "grid", gap: 10, alignContent: "start" }}>
-          {groups.map((g) => (
+          {groups.map((g) => g.loose && !editing && g.links.length === 0 ? null : (
             <section key={g.id} onDragOver={(e) => { if (drag) e.preventDefault(); }} onDrop={dropOn(g.id)}>
+              {g.loose ? (editing && <div className="row" style={{ marginBottom: 6, minHeight: 20 }}><span className="label grow muted">No group</span>
+                <button className="icon-btn sm" aria-label="Add link without a group" onClick={() => setEdit({ group: g.id })}><Plus size={14} /></button></div>) : (
               <div className="row" style={{ marginBottom: 6, minHeight: 20 }}>
                 {editing ? (
                   <input className="input" style={{ height: 26, fontSize: 12 }} aria-label="Group name" value={g.name} maxLength={80}
@@ -72,7 +85,7 @@ export function QuickLinks() {
                   <button className="icon-btn sm" aria-label={`Add link to ${g.name}`} onClick={() => setEdit({ group: g.id })}><Plus size={14} /></button>
                   <button className="icon-btn sm" aria-label={`Delete group ${g.name}`} onClick={() => setDelGroup(g.id)}><Trash2 size={14} /></button>
                 </>}
-              </div>
+              </div>)}
               <div className={cx("links", badgeOnly && "badge-only")}>
                 {[...g.links].sort((a, b) => a.order - b.order).map((l) => (
                   <div key={l.id} className={cx("qlink", drag?.link === l.id && "dragging")} draggable={editing}
@@ -90,11 +103,14 @@ export function QuickLinks() {
                     )}
                   </div>
                 ))}
-                {g.links.length === 0 && <span className="caption">{editing ? "Drop links here or add one." : "Empty group"}</span>}
+                {g.links.length === 0 && <span className="caption">{editing ? (g.loose ? "Drop links here to take them out of their group." : "Drop links here or add one.") : "Empty group"}</span>}
               </div>
             </section>
           ))}
-          {editing && <button className="btn small" style={{ justifySelf: "start" }} onClick={addGroup}><Plus size={14} />Add group</button>}
+          {editing && <span className="row" style={{ justifySelf: "start" }}>
+            {!loose && <button className="btn small" onClick={addLooseLink}><Plus size={14} />Add link</button>}
+            <button className="btn small" onClick={addGroup}><Plus size={14} />Add group</button>
+          </span>}
         </div>
       )}
       {edit && <LinkDialog groupId={edit.group} link={edit.link} onClose={() => setEdit(null)} />}

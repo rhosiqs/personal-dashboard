@@ -33,6 +33,26 @@ describe("export and import", () => {
     expect(b.checksum).toBe(checksum(b.data, b.secrets));
   });
 
+  it("export without secrets leaves out tokens, TickTick app credentials and iCal addresses, and imports keeping the target's secrets", async () => {
+    const { app } = await seeded();
+    const r = await app.inject({ url: "/api/export?secrets=0" });
+    const text = r.body;
+    for (const s of ["APPSECRET", "APPID", "TOKEN", "private-1"]) expect(text).not.toContain(s);
+    const b = r.json();
+    expect(b.secrets).toBeUndefined();
+    expect(b.warning).not.toMatch(/contains secrets/);
+    expect(b.checksum).toBe(checksum(b.data, b.secrets));
+    expect(Object.values(b.data.notebook.files)).toEqual(["# Ideas"]);
+    const dst = await makeApp();
+    await dst.store.updateSecrets((s) => { s.ticktick = { accessToken: "KEEPME", scope: "x" }; });
+    const p = (await dst.app.inject({ method: "POST", url: "/api/import/preview", payload: b })).json();
+    expect(p.ok).toBe(true);
+    expect(p.summary.secretsOmitted).toBe(true);
+    expect((await dst.app.inject({ method: "POST", url: "/api/import/apply", payload: { token: p.token } })).statusCode).toBe(200);
+    expect(dst.store.getSecrets().ticktick?.accessToken).toBe("KEEPME");
+    expect(dst.store.get("journal").entries[0].body).toBe("RIN idea");
+  });
+
   it("restores everything on a fresh install whose .env has only PUBLIC_URL; app credentials win over .env", async () => {
     const src = await seeded();
     const file = (await src.app.inject({ url: "/api/export" })).json();

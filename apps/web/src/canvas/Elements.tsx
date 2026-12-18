@@ -49,17 +49,26 @@ const keepsRatio = (k: ElementKind) => k === "symbol" || k === "image";
 export function insertElement(kind: ElementKind, tab: string, glyph?: string) {
   const d = defaults[kind];
   const id = `el-${uid(8)}`;
-  const boardTop = document.querySelector(".board")?.getBoundingClientRect().top ?? 0;
+  const { top: boardTop, centerX } = visibleSpot();
   const y = Math.max(24, Math.round((Math.max(0, -boardTop) + 80) / GRID) * GRID);
   store.update("layout", (l) => {
     const list = l.elements ?? [];
     const z = list.reduce((m, e) => Math.max(m, e.z), 0) + 1;
     // Do not land exactly on another new element: step down-right until the spot is free.
-    let x = Math.round((REF_W - d.w) / 2), yy = y;
+    let x = Math.round((centerX ?? REF_W / 2) - d.w / 2), yy = y;
     while (list.some((e) => e.tab === tab && Math.abs(e.x - x) < 8 && Math.abs(e.y - yy) < 8)) { x += 32; yy += 32; }
     l.elements = [...list, { ...d, id, tab, kind, x, y: yy, ...(glyph ? { glyph } : {}), z } as BoardElement];
   });
   selectElement(id);
+}
+
+/** The board's top on screen, and (on a panned whiteboard) the centre of what is shown, in reference px. */
+function visibleSpot(kx?: number): { top: number; centerX?: number } {
+  const el = document.querySelector<HTMLElement>(".board");
+  if (!el) return { top: 0 };
+  const b = el.getBoundingClientRect();
+  const k = kx ?? (Number(el.dataset.kx) || 1);
+  return { top: b.top, centerX: el.dataset.whiteboard ? (-b.left + window.innerWidth / 2) / k : undefined };
 }
 
 function naturalSize(f: File): Promise<{ w: number; h: number }> {
@@ -89,8 +98,8 @@ export async function addImageFiles(files: File[], tab: string, kx: number, at?:
     const wPx = Math.round(nat.w * sc), h = Math.round(nat.h * sc);
     const w = Math.round(wPx / kx);
     const id = `el-${uid(8)}`;
-    const boardTop = document.querySelector(".board")?.getBoundingClientRect().top ?? 0;
-    const x = Math.round((at ? at.x - w / 2 : (REF_W - w) / 2) + off);
+    const { top: boardTop, centerX } = visibleSpot(kx);
+    const x = Math.round((at ? at.x - w / 2 : (centerX ?? REF_W / 2) - w / 2) + off);
     const y = Math.max(0, Math.round((at ? at.y - h / 2 : Math.max(0, -boardTop) + 80) + off));
     off += 24;
     store.update("layout", (l) => {

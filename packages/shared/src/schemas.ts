@@ -110,7 +110,8 @@ export const Widget = z.object({
 export type Widget = z.infer<typeof Widget>;
 
 /** A board tab: the dashboard has one or more boards, switched in the top bar. */
-export const BoardTab = z.object({ id: z.string().min(1).max(64), name: z.string().max(40) });
+// kind "whiteboard": dot grid, edge to edge, larger than the window and panned (middle or Shift + right drag).
+export const BoardTab = z.object({ id: z.string().min(1).max(64), name: z.string().max(40), kind: z.enum(["board", "whiteboard"]).optional() });
 export type BoardTab = z.infer<typeof BoardTab>;
 export const DEFAULT_TABS: BoardTab[] = [{ id: "main", name: "Board" }];
 
@@ -177,7 +178,8 @@ export const QuickLinks = z.object({
   ...revFields,
   groups: z.array(
     // widgetId: which Quick links widget owns the group (missing = the original "quicklinks" widget).
-    z.object({ id: z.string().min(1), widgetId: z.string().min(1).optional(), name: z.string().max(80), order: z.number(), links: z.array(QuickLink) }),
+    // loose: the widget's links without a group, shown first with no group heading.
+    z.object({ id: z.string().min(1), widgetId: z.string().min(1).optional(), name: z.string().max(80), order: z.number(), links: z.array(QuickLink), loose: z.boolean().optional() }),
   ),
 });
 export type QuickLinks = z.infer<typeof QuickLinks>;

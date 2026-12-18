@@ -23,7 +23,8 @@ test("board tabs: add, rename, widgets per tab, move a widget, delete a tab", as
   await page.goto("/");
   const strip = page.getByRole("tablist", { name: "Boards" });
   await expect(strip.getByRole("tab", { name: "Board" })).toHaveAttribute("aria-selected", "true");
-  await strip.getByRole("button", { name: "Add board tab" }).click();
+  await strip.getByRole("button", { name: "Add tab" }).click();
+  await page.locator(".popover").getByRole("button", { name: /^Board/ }).click();
   await page.getByLabel("Tab name").fill("Work");
   await page.keyboard.press("Enter");
   await expect(strip.getByRole("tab", { name: "Work" })).toHaveAttribute("aria-selected", "true");

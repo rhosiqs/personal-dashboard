@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { EditorState, Compartment, type Extension } from "@codemirror/state";
 import {
   EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, highlightSpecialChars,
@@ -50,17 +50,28 @@ async function loadFile(id: string) {
   bump();
 }
 
-async function saveFile(id: string) {
+const saving = new Map<string, Promise<void>>();
+/** Save a file. A call made while a save is running waits for it and then saves what is left, so the
+ *  next request (a rename too) always carries the current revision. */
+async function saveFile(id: string): Promise<void> {
   const t = timers.get(id);
   if (t) { clearTimeout(t); timers.delete(id); }
+  const running = saving.get(id);
+  if (running) { await running; return saveFile(id); }
+  const p = saveNow(id);
+  saving.set(id, p);
+  try { await p; } finally { if (saving.get(id) === p) saving.delete(id); }
+}
+async function saveNow(id: string) {
   const b = bufs.get(id);
-  if (!b || !b.loaded || b.saving || b.content === b.saved) return;
+  if (!b || !b.loaded || b.content === b.saved) { store.markDirty(`nb:${id}`, false); return; }
   if (new Blob([b.content]).size > MAX) { store.showToast({ kind: "error", text: "File is larger than 2 MB; not saved" }); return; }
   b.saving = true; bump();
   const sent = b.content;
   try {
     const r = await store.track(api<{ index: NotebookIndex; file: NotebookFileMeta }>("PUT", `/api/notebook/files/${encodeURIComponent(id)}`, { content: sent }, { ifMatch: b.rev }));
     b.saved = sent; b.rev = r.file.rev ?? b.rev + 1;
+    b.error = undefined;
     store.set("notebook", r.index);
   } catch (e) {
     const err = e as ApiError;
@@ -69,19 +80,33 @@ async function saveFile(id: string) {
       if (cur) { b.content = cur.content; b.saved = cur.content; b.rev = cur.file.rev ?? 0; b.state = undefined; b.reload = true; }
       store.showToast({ text: "Updated on another device. The latest version was loaded.", kind: "info" });
     } else {
-      store.showToast({ kind: "error", text: `Could not save: ${err.message}`, action: { label: "Retry", run: () => void saveFile(id) } });
+      // One toast per failure streak, then keep retrying with a growing delay.
+      fails.set(id, (fails.get(id) ?? 0) + 1);
+      if (fails.get(id) === 1) store.showToast({ kind: "error", text: `Could not save, retrying: ${err.message}`, action: { label: "Retry now", run: () => void saveFile(id) } });
     }
   } finally {
     b.saving = false; bump();
-    if (b.content !== b.saved && !timers.has(id)) schedule(id);
+    if (b.content === b.saved) fails.delete(id);
+    store.markDirty(`nb:${id}`, b.content !== b.saved);
+    if (b.content !== b.saved && !timers.has(id)) schedule(id, Math.min(30_000, 1000 * 2 ** Math.min(fails.get(id) ?? 0, 5)));
   }
 }
-function schedule(id: string) {
+const fails = new Map<string, number>();
+function schedule(id: string, delay = 1000) {
   const t = timers.get(id);
   if (t) clearTimeout(t);
-  timers.set(id, setTimeout(() => { timers.delete(id); void saveFile(id); }, 1000));
+  store.markDirty(`nb:${id}`, true);
+  timers.set(id, setTimeout(() => { timers.delete(id); void saveFile(id); }, delay));
 }
 if (typeof window !== "undefined") window.addEventListener("beforeunload", () => { for (const id of timers.keys()) void saveFile(id); });
+
+/** Word count: runs of letters or digits count as one word each; every Chinese, Japanese or Korean
+ *  character counts as one word, as word processors count them. */
+function countWords(text: string) {
+  const cjk = text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0;
+  const other = text.replace(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu, " ").match(/[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu)?.length ?? 0;
+  return { words: cjk + other, chars: [...text.replace(/\s/g, "")].length };
+}
 
 /** Name shown for a file: a draft has no chosen name yet ("Untitled 2"). */
 export const shownName = (f: NotebookFileMeta) => (f.draft ? f.name.replace(/\.md$/, "") : f.name);
@@ -231,7 +256,7 @@ export function Notebook() {
     const t = timers.get(f.id); if (t) { clearTimeout(t); timers.delete(f.id); }
     try {
       const r = await store.track(api<{ index: NotebookIndex }>("DELETE", `/api/notebook/files/${encodeURIComponent(f.id)}`));
-      bufs.delete(f.id);
+      bufs.delete(f.id); store.markDirty(`nb:${f.id}`, false);
       store.set("notebook", r.index);
     } catch (e) { store.showToast({ kind: "error", text: `Could not delete: ${(e as Error).message}` }); }
   };
@@ -240,6 +265,7 @@ export function Notebook() {
   const mode = isMd ? preview : "source";
   const lang = meta ? langFor(meta.name) : null;
   const dirty = !!buf && buf.loaded && buf.content !== buf.saved;
+  const counts = useMemo(() => (buf?.loaded ? countWords(buf.content) : null), [buf?.loaded, buf?.content]);
 
   const toggleWrap = () => store.update("settings", (s) => { s.notebook.wrap = !s.notebook.wrap; });
 
@@ -327,6 +353,7 @@ export function Notebook() {
           <div className="nb-status mono">
             <span>{lang?.label ?? "—"}</span>·<span>Spaces: {settings.notebook.tabSize}</span>·<span>Wrap: {settings.notebook.wrap ? "on" : "off"}</span>
             {meta && <>·<span>Ln {pos.line}, Col {pos.col}</span></>}
+            {meta && counts && <>·<span title={`${counts.chars.toLocaleString("en-US")} characters`}>{counts.words.toLocaleString("en-US")} {counts.words === 1 ? "word" : "words"}</span></>}
             <span className="grow" />
             {meta && <span>{buf?.saving ? "Saving…" : dirty ? "Unsaved" : meta.draft ? "Draft saved" : "Saved"}</span>}
           </div>
@@ -361,7 +388,7 @@ function SaveDraftDialog({ file, closing, suggested, existing, onSave, onDiscard
         <button className="btn primary" disabled={!!err} onClick={() => onSave(n)}>Save</button>
       </>}>
       <label className="field"><span>File name (the extension sets the highlighting)</span>
-        <input className="input mono" value={name} data-autofocus maxLength={200} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !err) onSave(n); }}
+        <input className="input mono" value={name} data-autofocus maxLength={200} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (!err) onSave(n); } }}
           onFocus={(e) => { const dot = e.target.value.lastIndexOf("."); e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length); }} />
       </label>
       {err && n && <div className="caption c-red">{err}</div>}
@@ -377,7 +404,7 @@ function NameDialog({ title, initial, onSave, onClose, existing }: { title: stri
   return (
     <Dialog title={title} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!!err} onClick={() => onSave(n)}>Save</button></>}>
       <label className="field"><span>File name (the extension sets the highlighting)</span>
-        <input className="input mono" value={name} data-autofocus maxLength={200} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !err) onSave(n); }}
+        <input className="input mono" value={name} data-autofocus maxLength={200} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (!err) onSave(n); } }}
           onFocus={(e) => { const dot = e.target.value.lastIndexOf("."); e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length); }} />
       </label>
       {err && n && <div className="caption c-red">{err}</div>}

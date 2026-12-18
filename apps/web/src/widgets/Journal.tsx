@@ -167,7 +167,7 @@ function CloseDraftDialog({ draft, onSave, onDiscard, onCancel }: { draft: Journ
     <Dialog title="Save this draft as an entry?" onClose={onCancel}
       footer={<><button className="btn" onClick={onCancel}>Cancel</button><button className="btn c-red" onClick={onDiscard}>Discard</button><button className="btn primary" onClick={() => onSave(title)}>Save entry</button></>}>
       <label className="field"><span>Title (optional)</span>
-        <input className="input" value={title} data-autofocus maxLength={300} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onSave(title); }} />
+        <input className="input" value={title} data-autofocus maxLength={300} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onSave(title); } }} />
       </label>
       <div className="caption">Discard deletes the draft from the server.</div>
     </Dialog>

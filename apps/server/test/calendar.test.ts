@@ -113,3 +113,15 @@ describe("feed colour", () => {
     expect(hex.json().settings.calendarSources[0].color).toBe("#1a73e8");
   });
 });
+
+describe("calendar source order", () => {
+  it("PUT /api/calendar/sources-order reorders the sources and keeps unknown ids last", async () => {
+    const { app, store } = await makeApp();
+    for (const label of ["A", "B", "C"]) await app.inject({ method: "POST", url: "/api/calendar/sources", payload: { label, color: "blue", url: `https://cal.example/${label}.ics` } });
+    const ids = store.get("settings").calendarSources.map((s) => s.id);
+    const r = await app.inject({ method: "PUT", url: "/api/calendar/sources-order", payload: { ids: [ids[2], ids[0]] } });
+    expect(r.statusCode).toBe(200);
+    expect(store.get("settings").calendarSources.map((s) => s.label)).toEqual(["C", "A", "B"]);
+    expect((await app.inject({ method: "PUT", url: "/api/calendar/sources-order", payload: { ids: "x" } })).statusCode).toBe(400);
+  });
+});

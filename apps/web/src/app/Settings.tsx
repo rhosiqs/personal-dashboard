@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  AlertCircle, ArrowLeft, Check, Download, Lock, Plus, Upload,
+  AlertCircle, ArrowLeft, Check, Download, GripVertical, Lock, Plus, Upload,
 } from "lucide-react";
 import {
   clampFontScale, defaultMatrix, quadrantNames, priorityNames, sourceColors, type CalendarSourceStatus, type ImportPreview, type MatrixRule,
@@ -163,6 +163,8 @@ function CalendarSources() {
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
   const reload = () => api<CalendarSourceStatus[]>("GET", "/api/calendar/sources")
     .then((r) => { noteFeedColors(Object.fromEntries(r.map((x) => [x.id, x.feedColor]))); setStatus(r); }).catch(() => undefined);
   useEffect(() => { void reload(); }, [settings.calendarSources.length]);
@@ -174,6 +176,14 @@ function CalendarSources() {
     } catch (e) { const r = { ok: false, error: (e as Error).message }; setTests((t) => ({ ...t, [id]: r })); return r; }
   };
   const apply = (r: { settings: SettingsDoc }) => { store.set("settings", r.settings); void reload(); };
+  const dropOn = async (target: string) => {
+    const from = dragId; setDragId(null); setOverId(null);
+    if (!from || from === target) return;
+    const ids = settings.calendarSources.map((x) => x.id).filter((x) => x !== from);
+    ids.splice(ids.indexOf(target), 0, from);
+    store.set("settings", { ...settings, calendarSources: ids.map((id) => settings.calendarSources.find((x) => x.id === id)!) });
+    try { apply(await api("PUT", "/api/calendar/sources-order", { ids })); } catch { void store.refreshFromServer(); }
+  };
 
   return (
     <Card title="Calendar sources" note="Secret iCal addresses (read-only). Addresses are stored on the server and shown masked.">
@@ -186,8 +196,14 @@ function CalendarSources() {
             onTest={(url) => test(s.id, url)}
             onSave={async (v) => { apply(await api("PUT", `/api/calendar/sources/${encodeURIComponent(s.id)}`, { label: v.label, color: v.color, ...(v.url ? { url: v.url } : {}) })); setEditing(null); }} />
         ) : (
-          <div key={s.id} className="s-row">
+          <div key={s.id} className={`s-row src-row${dragId === s.id ? " dragging" : ""}${overId === s.id && dragId !== s.id ? " drop-over" : ""}`}
+            draggable={settings.calendarSources.length > 1}
+            onDragStart={(e) => { setDragId(s.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.id); }}
+            onDragEnd={() => { setDragId(null); setOverId(null); }}
+            onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (overId !== s.id) setOverId(s.id); }}
+            onDrop={(e) => { e.preventDefault(); void dropOn(s.id); }}>
             <div className="row" style={{ alignItems: "flex-start", minWidth: 0 }}>
+              {settings.calendarSources.length > 1 && <span className="src-grip" title="Drag to reorder" aria-hidden><GripVertical size={14} /></span>}
               <span className="swatch20" style={{ background: sourceColorVar(s.id) }} aria-hidden />
               <div style={{ minWidth: 0 }}>
                 <div>{s.label}</div>

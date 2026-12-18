@@ -7,6 +7,7 @@ import { store, useDoc } from "../lib/store";
 import { Markdown, toggleTaskInSource } from "../lib/markdown";
 import { EmptyState, Popover } from "../ui/ui";
 import { cx, uid } from "../lib/util";
+import { usePan } from "../lib/pan";
 
 const MIN_W = 120, MIN_H = 80;
 
@@ -18,6 +19,8 @@ export function Notes() {
   const notes = all.filter((n) => n.widgetId === widget.id);
   const [editingId, setEditingId] = useState<string | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  // Pan the board (middle drag or Shift + right drag); notes past the edge are reached by panning or scrolling.
+  usePan(boardRef, { enabled: !stacked });
   const boardW = fullscreen ? window.innerWidth : width - 2;
   const boardH = fullscreen ? window.innerHeight - 44 : height - 46;
 
@@ -86,8 +89,11 @@ function NoteView({ note, stacked, editing, boardW, boardH, onEdit, onDone, onFr
   // Height follows the text (grows and shrinks); only the width is set by hand (2026-12-18).
   void boardH;
   const base = live ?? { x: note.x, y: note.y, w: note.w, h: note.h };
-  const w = Math.min(base.w, Math.max(MIN_W, boardW - 8));
-  const x = Math.max(0, Math.min(base.x, boardW - w - 4));
+  // Notes keep their place; a note past the right edge is reached by panning, not squeezed onto the edge
+  // (squeezing stacked several notes on top of each other, out of reach).
+  void boardW;
+  const w = Math.max(MIN_W, base.w);
+  const x = Math.max(0, base.x);
   const y = Math.max(0, base.y);
 
   const start = (kind: "move" | "resize") => (e: RPointerEvent) => {

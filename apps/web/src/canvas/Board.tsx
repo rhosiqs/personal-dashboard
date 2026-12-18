@@ -9,6 +9,7 @@ import { WidgetBody } from "../widgets/registry";
 import { cx } from "../lib/util";
 import { useActiveTab } from "../app/tabs";
 import { addImageFiles, ElementsLayer } from "./Elements";
+import { usePan } from "../lib/pan";
 
 type Draft = { id: string; x: number; y: number; w: number; h: number };
 
@@ -159,6 +160,9 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
   };
   const [alt, setAlt] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const whiteboard = tabsOf(layout).find((t) => t.id === tab)?.kind === "whiteboard" && mode === "desktop";
+  usePan(wrapRef, { enabled: whiteboard });
   const els = useRef(new Map<string, HTMLDivElement>());
   const heads = useRef(new Map<string, HTMLDivElement>());
   const [, force] = useState(0);
@@ -172,6 +176,7 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
 
   const tabElements = useMemo(() => (layout.elements ?? []).filter((e) => e.tab === tab), [layout.elements, tab]);
   const elementsBottom = tabElements.reduce((m, e) => Math.max(m, e.y, e.y + e.h), 0);
+  const elementsRight = tabElements.reduce((m, e) => Math.max(m, e.x, e.x + e.w), 0);
   const boardH = Math.max(elementsBottom, rects.reduce((m, r) => Math.max(m, r.y + (layout.widgets.find((w) => w.id === r.i)?.collapsed ? 46 : r.h)), 0)) + 24 + (editing ? 240 : 0);
 
   const snapGrid = (v: number) => Math.round(v / GRID) * GRID;
@@ -377,8 +382,12 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
   if (!computed) return <PhoneStack widgets={widgets} layout={layout} editing={editing} fullscreenId={fullscreenId} actionsFor={actionsFor} viewport={viewport} />;
 
   return (
-    <div className="board-wrap">
-      <div ref={boardRef} className={cx("board", editing && "editing", dropping && "dropping")} style={{ width: boardW, height: boardH }} {...dropProps}>
+    <div ref={wrapRef} className={cx("board-wrap", whiteboard && "whiteboard")}>
+      <div ref={boardRef} className={cx("board", editing && "editing", dropping && "dropping")} data-kx={kxEl} data-whiteboard={whiteboard ? "1" : undefined}
+        style={whiteboard
+          // A whiteboard reaches one window past its furthest content in both directions, so there is room to pan into.
+          ? { width: Math.max(boardW, elementsRight * kxEl) + window.innerWidth, height: boardH + window.innerHeight }
+          : { width: boardW, height: boardH }} {...dropProps}>
         {dropping && <div className="drop-hint" aria-hidden>Drop images to add them to this board</div>}
         {widgets.map((w) => {
           const r = rects.find((x) => x.i === w.id);
