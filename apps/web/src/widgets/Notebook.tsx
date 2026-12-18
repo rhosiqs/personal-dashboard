@@ -102,7 +102,8 @@ if (typeof window !== "undefined") window.addEventListener("beforeunload", () =>
 
 /** Word count: runs of letters or digits count as one word each; every Chinese, Japanese or Korean
  *  character counts as one word, as word processors count them. */
-function countWords(text: string) {
+function countWords(raw: string) {
+  const text = raw.replace(/<\/?[a-z][^>]*>/gi, " "); // HTML tags are markup, not words
   const cjk = text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0;
   const other = text.replace(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu, " ").match(/[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu)?.length ?? 0;
   return { words: cjk + other, chars: [...text.replace(/\s/g, "")].length };

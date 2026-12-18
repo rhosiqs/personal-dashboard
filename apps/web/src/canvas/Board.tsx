@@ -385,8 +385,8 @@ function FreeBoard({ mode, layout, widgets, editing, viewport, fullscreenId, act
     <div ref={wrapRef} className={cx("board-wrap", whiteboard && "whiteboard")}>
       <div ref={boardRef} className={cx("board", editing && "editing", dropping && "dropping")} data-kx={kxEl} data-whiteboard={whiteboard ? "1" : undefined}
         style={whiteboard
-          // A whiteboard reaches one window past its furthest content in both directions, so there is room to pan into.
-          ? { width: Math.max(boardW, elementsRight * kxEl) + window.innerWidth, height: boardH + window.innerHeight }
+          // A whiteboard reaches two windows past its furthest content in both directions, so there is room to pan into.
+          ? { width: Math.max(boardW, elementsRight * kxEl) + 2 * window.innerWidth, height: boardH + 2 * window.innerHeight }
           : { width: boardW, height: boardH }} {...dropProps}>
         {dropping && <div className="drop-hint" aria-hidden>Drop images to add them to this board</div>}
         {widgets.map((w) => {
