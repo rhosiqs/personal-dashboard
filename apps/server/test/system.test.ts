@@ -63,6 +63,9 @@ async function fakeHost() {
   await w(`${sys}/class/hwmon/hwmon0/temp1_label`, "Package id 0\n");
   await w(`${sys}/class/hwmon/hwmon0/temp2_input`, "49000\n");
   await w(`${sys}/class/hwmon/hwmon0/temp2_label`, "Core 0\n");
+  // A powered-down GPU: its sensor file exists but cannot be read (EINVAL); it must be left out, not shown as 0 °C.
+  await w(`${sys}/class/hwmon/hwmon1/name`, "nouveau\n");
+  await fs.mkdir(`${sys}/class/hwmon/hwmon1/temp1_input`, { recursive: true });
   await w(`${sys}/class/hwmon/hwmon2/name`, "nct6798\n");
   await w(`${sys}/class/hwmon/hwmon2/fan1_input`, "1234\n");
   await w(`${sys}/class/hwmon/hwmon2/fan2_input`, "0\n");

@@ -17,7 +17,7 @@ export function hostPathsFromEnv(env = process.env): HostPaths {
 
 const read = (p: string) => fs.readFile(p, "utf8").catch(() => "");
 const ls = (p: string) => fs.readdir(p).catch(() => [] as string[]);
-const num = (s: string) => { const n = Number(s.trim()); return Number.isFinite(n) ? n : null; };
+const num = (s: string) => { const t = s.trim(); if (!t) return null; const n = Number(t); return Number.isFinite(n) ? n : null; };
 
 type Counters = {
   t: number;
