@@ -205,9 +205,27 @@ export type Note = z.infer<typeof Note>;
 export const Notes = z.object({ ...revFields, notes: z.array(Note) });
 export type Notes = z.infer<typeof Notes>;
 
+/** Ids of the built-in statuses (the defaults when a Projects doc has no `statuses` list). */
 export const projectStatuses = ["in_progress", "queued", "done", "archived"] as const;
-export const ProjectStatus = z.enum(projectStatuses);
+/** A palette name (red, amber, blue, green, grey, purple, teal, pink) or a #rrggbb HEX colour. */
+export const ProjectColor = z.string().max(16);
+export const ProjectStatusDef = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().min(1).max(60),
+  color: ProjectColor,
+});
+export type ProjectStatusDef = z.infer<typeof ProjectStatusDef>;
+export const defaultProjectStatuses: ProjectStatusDef[] = [
+  { id: "in_progress", name: "In progress", color: "blue" },
+  { id: "queued", name: "Queued", color: "amber" },
+  { id: "done", name: "Done", color: "green" },
+  { id: "archived", name: "Archived", color: "grey" },
+];
+/** A status id: a built-in one or the id of a custom status in Projects.statuses. */
+export const ProjectStatus = z.string().min(1).max(64);
 export type ProjectStatus = z.infer<typeof ProjectStatus>;
+export const ProjectLink = z.object({ label: z.string().max(200).optional(), url: z.string().max(2048) });
+export type ProjectLink = z.infer<typeof ProjectLink>;
 export const Project = z.object({
   id: z.string().min(1),
   /** Owning Project status widget (missing = the original "projects" widget). */
@@ -216,13 +234,22 @@ export const Project = z.object({
   description: z.string().max(20_000),
   status: ProjectStatus,
   repoUrl: z.string().max(2048).optional(),
+  /** Other links, kept apart from the repository link. */
+  links: z.array(ProjectLink).max(50).optional(),
   tags: z.array(z.string().max(40)),
   order: z.number(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type Project = z.infer<typeof Project>;
-export const Projects = z.object({ ...revFields, projects: z.array(Project) });
+export const Projects = z.object({
+  ...revFields,
+  projects: z.array(Project),
+  /** Custom statuses in display order (missing = the four built-in ones). */
+  statuses: z.array(ProjectStatusDef).min(1).max(30).optional(),
+  /** Tag name -> colour. Tags without an entry are shown uncoloured. */
+  tagColors: z.record(z.string().max(40), ProjectColor).optional(),
+});
 export type Projects = z.infer<typeof Projects>;
 
 export const NotebookFileMeta = z.object({
