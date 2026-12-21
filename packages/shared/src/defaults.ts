@@ -19,11 +19,13 @@ export const minSizes: Record<WidgetType, { w: number; h: number }> = {
   notebook: { w: 400, h: 300 },
   worldclock: { w: 200, h: 140 },
   server: { w: 300, h: 240 },
+  focus: { w: 320, h: 260 },
 };
 
 /** Size a newly added widget starts at, where the general 360 x 240 is too small. */
 export const newWidgetSizes: Partial<Record<WidgetType, { w: number; h: number }>> = {
   server: { w: 760, h: 560 },
+  focus: { w: 560, h: 400 },
 };
 
 export const widgetTitles: Record<WidgetType, string> = {
@@ -40,6 +42,7 @@ export const widgetTitles: Record<WidgetType, string> = {
   notebook: "Notebook",
   worldclock: "World clock",
   server: "Server status",
+  focus: "Focus",
 };
 
 export function defaultWidgetConfig(type: WidgetType): Record<string, unknown> {
@@ -51,6 +54,7 @@ export function defaultWidgetConfig(type: WidgetType): Record<string, unknown> {
     case "journal": return { filter: "all" };
     case "timer": return { presets: [5, 15, 25, 50] };
     case "notebook": return { preview: "source", showFiles: true };
+    case "focus": return { range: "week", view: "trend", weekStart: "mon" };
     case "worldclock": return { zones: [{ tz: "America/New_York", label: "New York" }, { tz: "Europe/London", label: "London" }, { tz: "Asia/Tokyo", label: "Tokyo" }] };
     default: return {};
   }

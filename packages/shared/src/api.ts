@@ -91,3 +91,17 @@ export type SystemSample = {
 };
 export type SystemVolume = { mount: string; fs: string; total: number; used: number; avail: number };
 export type SystemStats = { intervalMs: number; samples: SystemSample[]; error?: string };
+
+/** One TickTick focus session (pomodoro or stopwatch "timing"), normalised by the server. Seconds. */
+export type FocusRecord = {
+  id: string;
+  kind: "pomodoro" | "timing";
+  start: string;
+  end: string;
+  /** Focused time: end - start minus pauses. */
+  seconds: number;
+  note: string;
+  /** Tasks the session was linked to, with the seconds spent on each. Empty = no task. */
+  tasks: { id?: string; title: string; projectName?: string; seconds: number }[];
+};
+export type FocusResponse = { from: string; to: string; records: FocusRecord[]; syncedAt: string | null };

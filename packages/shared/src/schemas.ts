@@ -82,7 +82,7 @@ export type Settings = z.infer<typeof Settings>;
 
 export const widgetTypes = [
   "clock", "calendar", "month", "tasks", "quicklinks", "notes",
-  "projects", "journal", "timer", "stopwatch", "notebook", "worldclock", "server",
+  "projects", "journal", "timer", "stopwatch", "notebook", "worldclock", "server", "focus",
 ] as const;
 export const WidgetType = z.enum(widgetTypes);
 export type WidgetType = z.infer<typeof WidgetType>;
