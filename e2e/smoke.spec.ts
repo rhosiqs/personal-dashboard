@@ -61,6 +61,7 @@ test("dashboard loads, modules work, and the browser stores nothing", async ({ p
   // Edit layout shows Add widget with Quick links hidden
   await page.getByRole("button", { name: "Edit layout" }).click();
   await page.getByRole("button", { name: "Add widget" }).click();
+  await page.locator(".hidden-list summary").click(); // this tab's hidden widgets are folded under the add list
   await page.getByRole("button", { name: /Quick links\s*Show/ }).click();
   await expect(page.getByRole("region", { name: "Quick links" })).toBeVisible();
 

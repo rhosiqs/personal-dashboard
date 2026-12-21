@@ -144,7 +144,7 @@ function LinkDialog({ groupId, link, onClose }: { groupId: string; link?: QuickL
       if (r.icon) setIcon(r.icon);
     } catch { /* keep what was typed */ } finally { setFetching(false); }
   };
-  const valid = !!safeUrl(url) && !fetching;
+  const valid = !!safeUrl(url);
   const save = () => {
     if (!valid) return;
     const u = safeUrl(url);
@@ -159,7 +159,7 @@ function LinkDialog({ groupId, link, onClose }: { groupId: string; link?: QuickL
       g.links = link ? g.links.map((l) => (l.id === link.id ? next : l)) : [...g.links, next];
     });
     // Pressed Save before the fetch ran (Enter in the address): fetch the name and icon afterwards.
-    if (!icon && u !== fetchedFor) {
+    if (!icon && (u !== fetchedFor || fetching)) {
       void api<{ name: string; icon?: string }>("GET", `/api/linkinfo?url=${encodeURIComponent(u)}`, undefined, { timeoutMs: 30_000 }).then((r) => {
         store.update("quicklinks", (d) => {
           const l = d.groups.flatMap((g) => g.links).find((x) => x.id === linkId);
