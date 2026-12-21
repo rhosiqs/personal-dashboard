@@ -10,16 +10,16 @@ import { api, ApiError } from "../lib/api";
 import { feedColorMissing, noteFeedColors, sourceColorVar } from "../lib/calendar";
 import { store, useDoc } from "../lib/store";
 import { Confirm, Popover, Segmented, Switch } from "../ui/ui";
-import { cx } from "../lib/util";
+import { copyText, cx } from "../lib/util";
 import { linkProps, navigate, useLocation } from "./router";
 import { PercentInput } from "../ui/PercentInput";
 import { quadrantRole } from "../widgets/Tasks";
 import { SaveIndicator } from "./Header";
 
-type Section = "general" | "calendar" | "ticktick" | "security" | "backup";
+type Section = "general" | "calendar" | "ticktick" | "security" | "mcp" | "backup";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "general", label: "General" }, { id: "calendar", label: "Calendar sources" }, { id: "ticktick", label: "TickTick" },
-  { id: "security", label: "Security" }, { id: "backup", label: "Backup" },
+  { id: "security", label: "Security" }, { id: "mcp", label: "MCP" }, { id: "backup", label: "Backup" },
 ];
 
 export function SettingsPage() {
@@ -44,6 +44,7 @@ export function SettingsPage() {
           {section === "calendar" && <CalendarSources />}
           {section === "ticktick" && <TickTick />}
           {section === "security" && <Security />}
+          {section === "mcp" && <Mcp />}
           {section === "backup" && <Backup />}
         </main>
       </div>
@@ -424,6 +425,66 @@ function Security() {
       </Row>
       {msg && <div className="caption" role="status" style={{ paddingTop: 8 }}>{msg}</div>}
       {settings.login.enabled && <div style={{ paddingTop: 8 }}><button className="btn small" onClick={async () => { await api("POST", "/api/logout"); location.reload(); }}>Sign out</button></div>}
+    </Card>
+  );
+}
+
+// ---- MCP ----------------------------------------------------------------------
+
+type McpStatus = { enabled: boolean; hint?: string; createdAt?: string; path: string; tailnetRequest: boolean };
+
+function Mcp() {
+  const [st, setSt] = useState<McpStatus | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<null | "replace" | "off">(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const load = useCallback(() => api<McpStatus>("GET", "/api/mcp/status").then(setSt).catch((e) => setMsg((e as Error).message)), []);
+  useEffect(() => { void load(); }, [load]);
+  const url = `${location.origin}${st?.path ?? "/mcp"}`;
+
+  const create = async () => {
+    setConfirm(null); setMsg(null);
+    try { const r = await api<{ token: string }>("POST", "/api/mcp/token"); setToken(r.token); await load(); } catch (e) { setMsg((e as Error).message); }
+  };
+  const off = async () => {
+    setConfirm(null); setMsg(null); setToken(null);
+    try { await api("DELETE", "/api/mcp/token"); await load(); setMsg("MCP access is off. Agents using the old token are refused."); } catch (e) { setMsg((e as Error).message); }
+  };
+  const copy = async (text: string, what: string) => setMsg((await copyText(text)) ? `${what} copied.` : "Could not copy. Select the text and copy it.");
+  const cli = `claude mcp add --transport http dashboard ${url} --header "Authorization: Bearer ${token ?? "<token>"}"`;
+
+  return (
+    <Card title="MCP" note="Lets AI agents on your tailnet read and change notes, notebook, journal, tasks, quick links and projects. Requests from outside the tailnet (including Tailscale Funnel) are refused.">
+      <Row label="Status">
+        <span>{!st ? "…" : st.enabled ? <>On, token ending <span className="mono">…{st.hint}</span>{st.createdAt ? `, made ${new Date(st.createdAt).toLocaleDateString()}` : ""}</> : "Off"}</span>
+      </Row>
+      <Row label="Endpoint" help="Streamable HTTP. Send the token as a Bearer header.">
+        <span className="mono" style={{ fontSize: 12, wordBreak: "break-all" }}>{url}</span>
+        <button className="btn small" onClick={() => void copy(url, "Endpoint")}>Copy</button>
+      </Row>
+      <Row label="Token" help={st?.enabled ? "A new token replaces the old one at once." : "Create a token to turn MCP on."}>
+        {st?.enabled
+          ? <><button className="btn small" onClick={() => setConfirm("replace")}>New token</button><button className="btn small danger" onClick={() => setConfirm("off")}>Turn off</button></>
+          : <button className="btn small primary" onClick={() => void create()}>Create token</button>}
+      </Row>
+      {token && (
+        <div className="s-row" style={{ display: "block" }}>
+          <div className="caption" style={{ marginBottom: 6 }}><Lock size={12} /> Shown only once. Store it in your agent's settings now.</div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input className="input mono" readOnly value={token} style={{ flex: 1, minWidth: 0 }} onFocus={(e) => e.currentTarget.select()} aria-label="MCP token" />
+            <button className="btn small primary" onClick={() => void copy(token, "Token")}>Copy</button>
+          </div>
+          <div className="caption" style={{ margin: "10px 0 4px" }}>Claude Code:</div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input className="input mono" readOnly value={cli} style={{ flex: 1, minWidth: 0, fontSize: 12 }} onFocus={(e) => e.currentTarget.select()} aria-label="Claude Code command" />
+            <button className="btn small" onClick={() => void copy(cli, "Command")}>Copy</button>
+          </div>
+        </div>
+      )}
+      {st && !st.tailnetRequest && <div className="caption" role="status" style={{ paddingTop: 8 }}><AlertCircle size={12} /> This page was not opened over the tailnet, so the endpoint will refuse requests from here.</div>}
+      {msg && <div className="caption" role="status" style={{ paddingTop: 8 }}>{msg}</div>}
+      {confirm === "replace" && <Confirm title="Make a new token?" text="The current token stops working at once. Agents using it must get the new one." confirmLabel="New token" onConfirm={() => void create()} onCancel={() => setConfirm(null)} />}
+      {confirm === "off" && <Confirm title="Turn MCP off?" text="The token is deleted and every agent is refused until you create a new one." confirmLabel="Turn off" onConfirm={() => void off()} onCancel={() => setConfirm(null)} />}
     </Card>
   );
 }

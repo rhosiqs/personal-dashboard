@@ -326,6 +326,8 @@ export const Secrets = z.object({
     })
     .optional(),
   loginPasswordHash: z.string().optional(),
+  /** MCP endpoint access: SHA-256 of the bearer token (the token itself is shown once and never stored). */
+  mcp: z.object({ tokenHash: z.string().regex(/^[0-9a-f]{64}$/), hint: z.string().max(8), createdAt: z.string() }).optional(),
   sessionSecret: z.string().min(16),
 });
 export type Secrets = z.infer<typeof Secrets>;
