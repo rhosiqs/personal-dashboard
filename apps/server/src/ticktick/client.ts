@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { dateKeyInZone, wallTimeToDate, type Priority, type TTProject, type TTTask, type TTTaskInput } from "@pd/shared";
+import { dateKeyInZone, wallTimeToDate, type FocusRecord, type Priority, type TTProject, type TTTask, type TTTaskInput } from "@pd/shared";
 import type { Store } from "../store/store.js";
 import type { Config } from "../config.js";
 
@@ -57,6 +57,68 @@ export function normaliseTask(t: RawTask): TTTask {
   };
 }
 
+type RawFocusTask = { taskId?: string; id?: string; title?: string; projectName?: string; startTime?: string; endTime?: string };
+type RawFocus = {
+  id: string; type?: number; note?: string; startTime?: string; endTime?: string; duration?: number; pauseDuration?: number;
+  taskId?: string; tasks?: RawFocusTask[] | string | null; status?: number;
+};
+
+const ms = (s?: string) => { const iso = ttDateToIso(s); return iso ? new Date(iso).getTime() : NaN; };
+
+/**
+ * GET /open/v1/focus record -> FocusRecord. Focused seconds come from the times (end - start - pauseDuration),
+ * as the unit of `duration` is not documented. Per-task seconds come from each task's own start/end when given,
+ * else the session is shared equally between its tasks.
+ */
+export function normaliseFocus(r: RawFocus, titles: Map<string, string> = new Map()): FocusRecord | null {
+  const start = ms(r.startTime), end = ms(r.endTime);
+  if (!r.id || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+  const span = (end - start) / 1000;
+  const pause = typeof r.pauseDuration === "number" && r.pauseDuration > 0 && r.pauseDuration < span ? r.pauseDuration : 0;
+  const seconds = Math.round(span - pause);
+  let raw: RawFocusTask[] = [];
+  if (Array.isArray(r.tasks)) raw = r.tasks;
+  else if (typeof r.tasks === "string" && r.tasks.trim()) {
+    try { const j = JSON.parse(r.tasks) as unknown; if (Array.isArray(j)) raw = j as RawFocusTask[]; } catch { /* not JSON: ignore */ }
+  }
+  if (!raw.length && r.taskId) raw = [{ taskId: r.taskId }];
+  // Same task listed in several segments (paused and resumed): add its segments together.
+  const byKey = new Map<string, { id?: string; title: string; projectName?: string; seconds: number }>();
+  let timed = 0;
+  for (const t of raw) {
+    const id = t.taskId ?? t.id;
+    const title = (t.title?.trim() || (id ? titles.get(id) : undefined) || "Untitled task").slice(0, 200);
+    const key = id ?? `title:${title}`;
+    const a = ms(t.startTime), b = ms(t.endTime);
+    const segS = Number.isFinite(a) && Number.isFinite(b) && b > a ? (b - a) / 1000 : 0;
+    timed += segS;
+    const cur = byKey.get(key) ?? { id, title, projectName: t.projectName || undefined, seconds: 0 };
+    cur.seconds += segS;
+    byKey.set(key, cur);
+  }
+  const tasks = [...byKey.values()];
+  if (tasks.length) {
+    if (timed > 0) { const k = seconds / timed; for (const t of tasks) t.seconds = Math.round(t.seconds * k); }
+    else for (const t of tasks) t.seconds = Math.round(seconds / tasks.length);
+  }
+  return {
+    id: r.id, kind: r.type === 1 ? "timing" : "pomodoro",
+    start: new Date(start).toISOString(), end: new Date(end).toISOString(), seconds, note: (r.note ?? "").slice(0, 2000), tasks,
+  };
+}
+
+/** Calendar-month pieces (UTC) of [from, to): the Open API serves at most one month of focus records per call. */
+export function monthChunks(from: Date, to: Date): { from: Date; to: Date; key: string }[] {
+  const out: { from: Date; to: Date; key: string }[] = [];
+  let y = from.getUTCFullYear(), m = from.getUTCMonth();
+  while (Date.UTC(y, m, 1) < to.getTime()) {
+    const a = new Date(Date.UTC(y, m, 1)), b = new Date(Date.UTC(y, m + 1, 1));
+    out.push({ from: a, to: b, key: a.toISOString().slice(0, 7) });
+    m++; if (m === 12) { m = 0; y++; }
+  }
+  return out;
+}
+
 export class TickTickClient {
   private chain: Promise<unknown> = Promise.resolve();
   /** Results per kind ("open", or "done:<tz>" with today's completed tasks), kept 30 s. */
@@ -65,6 +127,10 @@ export class TickTickClient {
   private taskInflight = new Map<string, Promise<TaskResult>>();
   private backoffUntil = 0;
   private pendingStates = new Map<string, number>();
+  /** Focus records per UTC month ("2026-12"): past months kept 6 h, the current month 2 minutes. */
+  private focusCache = new Map<string, { at: number; records: FocusRecord[] }>();
+  private focusInflight = new Map<string, Promise<FocusRecord[]>>();
+  focusSync: string | null = null;
   needsReconnect = false;
   lastSync: string | null = null;
 
@@ -80,6 +146,43 @@ export class TickTickClient {
   }
 
   invalidate() { this.taskCache.clear(); }
+
+  /** Focus sessions (pomodoro and timing) that start in [from, to), oldest first. */
+  async focus(from: Date, to: Date, force = false): Promise<FocusRecord[]> {
+    const now = Date.now();
+    const out = new Map<string, FocusRecord>();
+    for (const c of monthChunks(from, to)) {
+      const past = c.to.getTime() <= now - 86_400_000;
+      const hit = this.focusCache.get(c.key);
+      let recs: FocusRecord[];
+      if (!force && hit && now - hit.at < (past ? 6 * 3_600_000 : 120_000)) recs = hit.records;
+      else {
+        let p = this.focusInflight.get(c.key);
+        if (!p) {
+          p = this.fetchFocusMonth(c.from, c.to).then((r) => { this.focusCache.set(c.key, { at: Date.now(), records: r }); return r; });
+          this.focusInflight.set(c.key, p);
+          p.finally(() => this.focusInflight.delete(c.key)).catch(() => undefined);
+        }
+        recs = await p;
+      }
+      for (const r of recs) { const t = new Date(r.start).getTime(); if (t >= from.getTime() && t < to.getTime()) out.set(r.id, r); }
+    }
+    this.focusSync = new Date().toISOString();
+    return [...out.values()].sort((a, b) => a.start.localeCompare(b.start));
+  }
+
+  private async fetchFocusMonth(from: Date, to: Date): Promise<FocusRecord[]> {
+    // Titles for sessions whose task brief has none: open tasks already fetched for the Tasks widget.
+    const titles = new Map<string, string>();
+    for (const r of this.taskCache.values()) for (const t of r.tasks) titles.set(t.id, t.title);
+    const q = (type: number) => `/focus?from=${encodeURIComponent(isoToTtDate(from.toISOString()))}&to=${encodeURIComponent(isoToTtDate(new Date(to.getTime() - 1000).toISOString()))}&type=${type}`;
+    const out: FocusRecord[] = [];
+    for (const type of [0, 1]) {
+      const raw = await this.call<RawFocus[] | null>("GET", q(type));
+      for (const r of raw ?? []) { const n = normaliseFocus({ ...r, type: r.type ?? type }, titles); if (n) out.push(n); }
+    }
+    return out;
+  }
 
   // ---- OAuth ---------------------------------------------------------------
   authorizeUrl(): string {

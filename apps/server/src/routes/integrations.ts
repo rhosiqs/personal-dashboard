@@ -154,6 +154,17 @@ export function registerTickTickRoutes(app: FastifyInstance, store: Store, tt: T
     } catch (e) { return ttError(e, reply); }
   });
 
+  /** Focus sessions (TickTick Pomo and stopwatch) starting in [from, to); at most 400 days. */
+  app.get<{ Querystring: { from?: string; to?: string; refresh?: string } }>("/api/ticktick/focus", async (req, reply) => {
+    const from = new Date(req.query.from ?? ""), to = new Date(req.query.to ?? "");
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from) return reply.code(400).send({ error: "from and to must be ISO dates, from < to" });
+    if (to.getTime() - from.getTime() > 400 * 86_400_000) return reply.code(400).send({ error: "Range is limited to 400 days" });
+    try {
+      const records = await tt.focus(from, to, req.query.refresh === "1");
+      return { from: from.toISOString(), to: to.toISOString(), records, syncedAt: tt.focusSync };
+    } catch (e) { return ttError(e, reply); }
+  });
+
   app.post<{ Body: TTTaskInput }>("/api/ticktick/tasks", async (req, reply) => {
     try { return await tt.createTask(req.body ?? {}, tz()); } catch (e) { return ttError(e, reply); }
   });
