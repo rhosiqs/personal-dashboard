@@ -34,9 +34,15 @@ test("the save indicator returns to Saved after a Notebook save", async ({ page 
   await page.goto("/");
   const nb = page.getByRole("region", { name: "Notebook" });
   await nb.getByRole("button", { name: "New note" }).first().click();
+  await nb.locator(".cm-content").click();
   await page.keyboard.type("hello");
+  await expect(nb.locator(".cm-content")).toContainText("hello");
   await expect(nb.getByText("Draft saved")).toBeVisible({ timeout: 5000 });
   await expect(page.locator(".app-header .save-ind")).toHaveText(/Saved/, { timeout: 5000 });
+  // Leave no draft behind for later tests.
+  await nb.getByRole("button", { name: /Close Untitled/ }).click();
+  await page.getByRole("dialog", { name: /before closing/ }).getByRole("button", { name: "Discard" }).click();
+  await expect(nb.getByRole("tab", { name: /Untitled/ })).toHaveCount(0);
 });
 
 test("a widget copied to another tab brings its sticky notes along", async ({ page }) => {
