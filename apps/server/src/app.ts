@@ -11,6 +11,7 @@ import { registerCalendarRoutes, registerTickTickRoutes } from "./routes/integra
 import { CalendarService } from "./calendar/service.js";
 import { TickTickClient } from "./ticktick/client.js";
 import { hostPathsFromEnv, SystemMonitor } from "./system/monitor.js";
+import { registerMcp } from "./mcp/server.js";
 import { BackupService, backupFileName, buildBackup, WARNING } from "./backup/backup.js";
 
 export type App = { app: FastifyInstance; store: Store; calendar: CalendarService; ticktick: TickTickClient; system: SystemMonitor };
@@ -77,6 +78,9 @@ export async function buildApp(cfg: Config, opts: { log?: (line: string) => void
 
   const ticktick = new TickTickClient(store, cfg, cfg.fetchImpl);
   registerTickTickRoutes(app, store, ticktick);
+
+  // MCP endpoint for AI agents on the tailnet (token in Settings > MCP).
+  registerMcp(app, store, ticktick, cfg);
 
   // Host statistics (Server status widget). Sampling runs only while someone is looking.
   const system = new SystemMonitor(cfg.hostPaths ?? hostPathsFromEnv());
