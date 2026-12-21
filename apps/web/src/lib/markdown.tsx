@@ -1,6 +1,7 @@
 import { memo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkBreaks from "remark-breaks";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeHighlight from "rehype-highlight";
@@ -20,9 +21,11 @@ const schema = {
 
 const safeHref = (href?: string) => (href && /^(https?:|mailto:|#)/i.test(href) ? href : undefined);
 
-type Props = { text: string; className?: string; onToggleTask?: (index: number) => void };
+/** breaks: every line break in the source is a line break on screen (Sticky notes, so the rendered note
+ *  has the same lines as the text being edited). */
+type Props = { text: string; className?: string; onToggleTask?: (index: number) => void; breaks?: boolean };
 
-export const Markdown = memo(function Markdown({ text, className, onToggleTask }: Props) {
+export const Markdown = memo(function Markdown({ text, className, onToggleTask, breaks }: Props) {
   let taskIndex = 0;
   const components: Components = {
     a: ({ href, children }) => (
@@ -46,7 +49,7 @@ export const Markdown = memo(function Markdown({ text, className, onToggleTask }
   return (
     <div className={`md ${className ?? ""}`}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={breaks ? [remarkGfm, remarkBreaks] : [remarkGfm]}
         rehypePlugins={[rehypeRaw, [rehypeSanitize, schema], [rehypeHighlight, { detect: false, ignoreMissing: true }]]}
         components={components}
       >

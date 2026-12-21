@@ -76,11 +76,15 @@
 .note.editing { outline: 2px solid var(--amber); cursor: default; }
 .note-body { padding: 8px 10px; flex: 1; overflow-wrap: anywhere; }
 .note-body .md { font-size: 12px; line-height: 18px; }
-.note-body .md h1, .note-body .md h2 { font-size: 14px; line-height: 18px; margin: 0 0 4px; }
-.note-body .md h3, .note-body .md h4 { font-size: 13px; line-height: 18px; margin: 0 0 4px; }
+/* Rendered and edited text line up line for line (2026-12-21): same font, size and 18 px lines; each
+   source line is one rendered line (remark-breaks); a blank line between paragraphs is one empty line. */
+.note-body .md h1, .note-body .md h2, .note-body .md h3, .note-body .md h4, .note-body .md h5, .note-body .md h6 { font-size: 12px; line-height: 18px; margin: 0; }
+.note-body .md p, .note-body .md ul, .note-body .md ol, .note-body .md pre, .note-body .md table, .note-body .md blockquote { margin: 0; }
+.note-body .md p + p, .note-body .md :is(ul, ol, pre, table, blockquote) + p, .note-body .md p + :is(ul, ol, pre, table, blockquote) { margin-top: 18px; }
+.note-body .md code, .note-body .md pre { font-size: 12px; line-height: 18px; }
 .note-body .md code { background: color-mix(in srgb, var(--role-grey) 22%, transparent); }
 .note-body .md pre { background: color-mix(in srgb, var(--role-grey) 22%, transparent); }
-.note-src { flex: 1; resize: none; field-sizing: content; min-height: 120px; border: 0; background: transparent; padding: 8px 10px; font: 400 12px/18px var(--font-mono); color: var(--text); outline: none; }
+.note-src { flex: 1; resize: none; field-sizing: content; min-height: 36px; border: 0; background: transparent; padding: 8px 10px; font: 400 12px/18px var(--font-sans); color: var(--text); outline: none; overflow-wrap: anywhere; }
 .note-foot { display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
 .note-pin { position: absolute; top: 6px; right: 6px; color: var(--text-secondary); }
 .note-grip { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; opacity: .5; background: linear-gradient(135deg, transparent 50%, var(--text-secondary) 50%, transparent 60%, transparent 70%, var(--text-secondary) 70%, transparent 80%); }
@@ -128,7 +132,7 @@
 
 /* Notebook */
 .nb { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--line); }
-.nb-files { width: 176px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); min-height: 0; }
+.nb-files { width: 176px; flex: none; border-right: 0; display: flex; flex-direction: column; min-height: 0; }
 .nb-file { display: flex; align-items: center; padding: 0 2px 0 6px; border-radius: 6px; margin: 0 4px; }
 .nb-file > button:first-child { border: 0; background: transparent; color: var(--text); text-align: left; font-size: 12px; height: 26px; cursor: pointer; padding: 0 4px; }
 .nb-file .icon-btn { opacity: 0; }
@@ -263,6 +267,33 @@
 .sys-list { display: grid; gap: 2px; font-size: 12px; }
 .sys-temps { color: var(--text-secondary); }
 .swatch-btn.none.sel { border: 2px solid var(--amber); }
+.notes-spacer { position: absolute; left: 0; top: 0; pointer-events: none; visibility: hidden; }
+/* With a mouse the board moves only by panning (middle or Shift + right drag): the wheel always scrolls the
+   page, never an endless board. Touch screens keep native scrolling. */
+@media (pointer: fine) { .notes-board.scroll:not(.stacked) { overflow: hidden; } }
+.proj-edit { flex: none; opacity: .55; } .proj-card:hover .proj-edit, .proj-row:hover .proj-edit, .proj-edit:focus-visible { opacity: 1; }
+/* Server status, Task Manager style (v1.6.0): list on the left, the selected part large on the right. */
+.sys-tm { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 12px; height: 100%; padding: 4px 12px 12px; min-height: 0; }
+.sys-narrow { padding: 4px 12px 12px; height: 100%; overflow: hidden; }
+.sys-left { min-height: 0; }
+.sys-list2 { display: grid; gap: 4px; }
+.sys-item { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; cursor: pointer; min-width: 0; }
+.sys-item:hover { background: var(--raised); }
+.sys-item.on { background: var(--raised); box-shadow: inset 3px 0 0 var(--amber); }
+.sys-spark .sys-graph { border-radius: 3px; }
+.sys-item-text { display: grid; min-width: 0; line-height: 16px; }
+.sys-item-val { font-size: 12px; color: var(--text-secondary); }
+.sys-detail { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.sys-title2 { font: 600 18px/24px var(--font-sans); flex: 1; min-width: 0; }
+.sys-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin: 0; }
+.sys-stats > div { min-width: 0; }
+.sys-stats dd { margin: 0; font-size: 14px; font-weight: 600; }
+.nb-split { width: 6px; flex: none; cursor: col-resize; background: linear-gradient(to right, transparent 2px, var(--line) 2px, var(--line) 3px, transparent 3px); touch-action: none; }
+.nb-split:hover, .nb-split:focus-visible { background: linear-gradient(to right, transparent 1px, var(--amber) 1px, var(--amber) 4px, transparent 4px); outline: none; }
+.tg-ev.tall { flex-direction: column; }
+.tg-ev-title { font-weight: 500; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; min-width: 0; }
+.tg-ev-time { font-size: 10px; line-height: 14px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.qicon { object-fit: contain; padding: 2px; background: transparent; }
 
 /* ---- Focus (TickTick focus time) ---- */
 .focus-w { display: flex; flex-direction: column; height: 100%; padding: 0 12px 10px; min-width: 0; }

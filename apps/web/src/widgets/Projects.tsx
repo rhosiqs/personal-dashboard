@@ -1,6 +1,6 @@
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { defaultProjectStatuses, ownedBy, ownerId, type Project, type ProjectLink, type ProjectStatusDef, type Projects as ProjectsDoc } from "@pd/shared";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ExternalLink, FolderKanban, Link2, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ExternalLink, FolderKanban, Link2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { cfg, useWidget } from "../canvas/context";
 import { HeaderActions } from "../canvas/WidgetFrame";
 import { store, useDoc } from "../lib/store";
@@ -52,6 +52,16 @@ function updatedText(iso: string) {
   return `Updated ${new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric" }).format(d)}`;
 }
 
+/** A tag's colour: the one set in "Statuses and tag colours", else a fixed automatic one from its name, so
+ *  every tag has its own colour without setting anything (2026-12-21). */
+export function tagColor(name: string, set: Record<string, string>) {
+  if (set[name]) return set[name];
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
+  const auto = projectPalette.filter((c) => c !== "grey");
+  return auto[h % auto.length];
+}
+
 function Tag({ name, color, onClick, pressed }: { name: string; color?: string; onClick?: () => void; pressed?: boolean }) {
   const style = color ? { background: fillCss(color), color: "var(--text)", boxShadow: `inset 0 0 0 1px ${colorCss(color)}` } : undefined;
   if (onClick) {
@@ -81,12 +91,14 @@ export function Projects() {
   const doc = useDoc("projects");
   const statuses = statusesOf(doc);
   const tagColors = doc.tagColors ?? {};
+  const tc = (t: string) => tagColor(t, tagColors);
   const projects = doc.projects.filter((p) => ownedBy(p, widget));
   const chosen = cfg<"board" | "list">(widget, "view", "board");
   // Older widgets only stored archivedOpen.
   const collapsed = cfg<string[] | null>(widget, "collapsed", null) ?? (cfg<boolean>(widget, "archivedOpen", false) ? [] : ["archived"]);
   const expanded = cfg<string[]>(widget, "expanded", []);
   const tagFilter = cfg<string | null>(widget, "tagFilter", null);
+  const groupBy = cfg<"status" | "tag">(widget, "groupBy", "status");
   const view = width < 400 && !fullscreen ? "list" : chosen;
   const [edit, setEdit] = useState<Project | "new" | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
@@ -123,10 +135,15 @@ export function Projects() {
   const details = (p: Project, showTags: boolean) => (
     <div className="proj-details">
       {p.description && <div className="secondary proj-desc"><Markdown text={p.description} /></div>}
-      {showTags && p.tags.length > 0 && <div className="row" style={{ gap: 4, flexWrap: "wrap" }}>{p.tags.map((t) => <Tag key={t} name={t} color={tagColors[t]} />)}</div>}
+      {showTags && p.tags.length > 0 && <div className="row" style={{ gap: 4, flexWrap: "wrap" }}>{p.tags.map((t) => <Tag key={t} name={t} color={tc(t)} />)}</div>}
       <Links p={p} />
       <div className="muted" style={{ fontSize: 11 }}>{updatedText(p.updatedAt)}</div>
     </div>
+  );
+
+  // Clicking a project opens its details; editing is the pencil (2026-12-21).
+  const editBtn = (p: Project) => (
+    <button type="button" className="icon-btn sm proj-edit" aria-label={`Edit ${p.name}`} title="Edit" onClick={(e) => { e.stopPropagation(); setEdit(p); }}><Pencil size={12} /></button>
   );
 
   const card = (p: Project) => {
@@ -137,7 +154,9 @@ export function Projects() {
         onDragEnd={() => { setDrag(null); setOver(null); }}>
         <div className="proj-title">
           {twisty(open, open ? `Hide details of ${p.name}` : `Show details of ${p.name}`, () => toggleProject(p.id))}
-          <button className="proj-open" onClick={() => setEdit(p)} aria-label={`Edit ${p.name}`}>{p.name || "(Untitled)"}</button>
+          <button className="proj-open grow" onClick={() => toggleProject(p.id)} aria-expanded={open}>{p.name || "(Untitled)"}</button>
+          {!open && p.tags.length > 0 && <span className="proj-tags">{p.tags.map((t) => <Tag key={t} name={t} color={tc(t)} />)}</span>}
+          {editBtn(p)}
         </div>
         {open && details(p, true)}
       </div>
@@ -156,40 +175,57 @@ export function Projects() {
     );
   };
 
+  // Filter by tag and group by status or by tag, in both views (2026-12-21).
+  const shown = filter ? projects.filter((p) => p.tags.includes(filter)) : projects;
+  type Group = { def: ProjectStatusDef; list: Project[]; byTag: boolean };
+  const groups: Group[] = groupBy === "tag"
+    ? [
+        ...allTags.map((t) => ({ def: { id: `tag:${t}`, name: t, color: tc(t) } as ProjectStatusDef, list: shown.filter((p) => p.tags.includes(t)).sort((x, y) => x.name.localeCompare(y.name)), byTag: true })),
+        { def: { id: "tag:", name: "No tag", color: "grey" } as ProjectStatusDef, list: shown.filter((p) => p.tags.length === 0).sort((x, y) => x.name.localeCompare(y.name)), byTag: true },
+      ].filter((g) => !filter || g.def.id === `tag:${filter}`)
+    : statuses.map((st) => ({ def: st, list: byStatus(st.id, shown), byTag: false }));
+
+  const toolbar = projects.length > 0 && (
+    <div className="row proj-filter" style={{ flexWrap: "wrap", rowGap: 6 }}>
+      <Segmented label="Group by" value={groupBy} onChange={(v) => setConfig({ groupBy: v })} options={[{ value: "status", label: "By status" }, { value: "tag", label: "By tag" }]} />
+      {allTags.length > 0 && (
+        <span className="row" role="group" aria-label="Filter by tag" style={{ gap: 4, flexWrap: "wrap" }}>
+          <button type="button" className={cx("pill tag-btn", !filter && "on")} aria-pressed={!filter} onClick={() => setConfig({ tagFilter: null })}>All</button>
+          {allTags.map((t) => <Tag key={t} name={t} color={tc(t)} pressed={filter === t} onClick={() => setConfig({ tagFilter: filter === t ? null : t })} />)}
+        </span>
+      )}
+    </div>
+  );
+
   let body: ReactNode;
   if (projects.length === 0) {
     body = <EmptyState icon={<FolderKanban size={24} />} title="No projects" help="Track your projects by status." action={<button className="btn" onClick={() => setEdit("new")}><Plus size={14} />New project</button>} />;
   } else if (view === "board") {
     body = (
-      <div className="scroll grow w-pad">
+      <div className="scroll grow w-pad" style={{ display: "grid", gap: 8, alignContent: "start" }}>
+        {toolbar}
         <div className="proj-board">
-          {statuses.map((s) => {
-            const list = byStatus(s.id);
+          {groups.map(({ def: s, list, byTag }) => {
             const isCollapsed = collapsed.includes(s.id);
+            if (byTag && list.length === 0) return null;
             return (
               <section key={s.id} className={cx("proj-col", isCollapsed && "collapsed")} aria-label={s.name} data-status={s.id}
                 style={over === s.id ? { borderColor: colorCss(s.color), background: fillCss(s.color) } : undefined}
-                onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(s.id); } }} onDragLeave={() => setOver((o) => (o === s.id ? null : o))} onDrop={drop(s.id)}>
+                onDragOver={(e) => { if (drag && !byTag) { e.preventDefault(); setOver(s.id); } }} onDragLeave={() => setOver((o) => (o === s.id ? null : o))} onDrop={byTag ? undefined : drop(s.id)}>
                 {sectionHead(s, list.length)}
                 {!isCollapsed && <div className="quad-body">{list.map(card)}</div>}
               </section>
             );
           })}
         </div>
+        {shown.length === 0 && <div className="caption">No projects with this tag.</div>}
       </div>
     );
   } else {
-    const shown = filter ? projects.filter((p) => p.tags.includes(filter)) : projects;
     body = (
       <div className="scroll grow w-pad" style={{ display: "grid", gap: 8, alignContent: "start" }}>
-        {allTags.length > 0 && (
-          <div className="row proj-filter" role="group" aria-label="Filter by tag">
-            <button type="button" className={cx("pill tag-btn", !filter && "on")} aria-pressed={!filter} onClick={() => setConfig({ tagFilter: null })}>All</button>
-            {allTags.map((t) => <Tag key={t} name={t} color={tagColors[t]} pressed={filter === t} onClick={() => setConfig({ tagFilter: filter === t ? null : t })} />)}
-          </div>
-        )}
-        {statuses.map((s) => {
-          const list = byStatus(s.id, shown);
+        {toolbar}
+        {groups.map(({ def: s, list }) => {
           if (!list.length) return null;
           const open = !collapsed.includes(s.id);
           return (
@@ -201,8 +237,9 @@ export function Projects() {
                   <div key={p.id} className="proj-row" data-project={p.id}>
                     <div className="row" style={{ gap: 4, alignItems: "flex-start" }}>
                       {twisty(pOpen, pOpen ? `Hide details of ${p.name}` : `Show details of ${p.name}`, () => toggleProject(p.id))}
-                      <button className="proj-open grow" onClick={() => setEdit(p)} aria-label={`Edit ${p.name}`}>{p.name || "(Untitled)"}</button>
-                      {p.tags.length > 0 && <span className="proj-tags">{p.tags.map((t) => <Tag key={t} name={t} color={tagColors[t]} />)}</span>}
+                      <button className="proj-open grow" onClick={() => toggleProject(p.id)} aria-expanded={pOpen}>{p.name || "(Untitled)"}</button>
+                      {p.tags.length > 0 && <span className="proj-tags">{p.tags.map((t) => <Tag key={t} name={t} color={tc(t)} />)}</span>}
+                      {editBtn(p)}
                     </div>
                     {pOpen && details(p, false)}
                   </div>

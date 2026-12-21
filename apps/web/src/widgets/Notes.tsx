@@ -21,6 +21,17 @@ export function Notes() {
   const boardRef = useRef<HTMLDivElement>(null);
   // Pan the board (middle drag or Shift + right drag); notes past the edge are reached by panning or scrolling.
   usePan(boardRef, { enabled: !stacked });
+  // Unlimited panning (2026-12-21): the board always reaches one more screen past what is shown and
+  // past the furthest note, so it keeps growing to the right and down as you pan.
+  const [view, setView] = useState({ x: 0, y: 0 });
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el || stacked) return;
+    let raf = 0;
+    const on = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => setView({ x: el.scrollLeft, y: el.scrollTop })); };
+    el.addEventListener("scroll", on, { passive: true });
+    return () => { el.removeEventListener("scroll", on); cancelAnimationFrame(raf); };
+  }, [stacked]);
   const boardW = fullscreen ? window.innerWidth : width - 2;
   const boardH = fullscreen ? window.innerHeight - 44 : height - 46;
 
@@ -34,8 +45,10 @@ export function Notes() {
   const add = () => {
     const now = new Date().toISOString();
     const k = notes.length % 8;
+    // New notes start in the part of the board that is shown now.
+    const ox = boardRef.current?.scrollLeft ?? 0, oy = boardRef.current?.scrollTop ?? 0;
     const n: Note = {
-      id: uid(), widgetId: widget.id, body: "", color: "yellow", x: 16 + k * 24, y: 16 + k * 24, w: 200, h: 160,
+      id: uid(), widgetId: widget.id, body: "", color: "yellow", x: Math.round(ox) + 16 + k * 24, y: Math.round(oy) + 16 + k * 24, w: 200, h: 160,
       z: topZ() + 1, pinned: false, createdAt: now, updatedAt: now,
     };
     store.update("notes", (d) => { d.notes.push(n); });
@@ -54,6 +67,12 @@ export function Notes() {
         <button className="icon-btn sm" aria-label="New note" title="New note" onClick={add}><Plus size={16} /></button>
       </HeaderActions>
       <div ref={boardRef} className={cx("notes-board scroll", stacked && "stacked")}>
+        {!stacked && (
+          <div className="notes-spacer" aria-hidden style={{
+            width: Math.max(view.x + boardW, ...notes.map((n) => n.x + n.w)) + boardW,
+            height: Math.max(view.y + boardH, ...notes.map((n) => n.y + n.h)) + boardH,
+          }} />
+        )}
         {notes.length === 0 && <EmptyState icon={<StickyNote size={24} />} title="No notes" help="Notes are Markdown. Drag them anywhere on this board." action={<button className="btn" onClick={add}><Plus size={14} />New note</button>} />}
         {(stacked ? [...notes].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.y - b.y || a.x - b.x) : notes).map((n) => (
           <NoteView key={n.id} note={n} stacked={stacked} editing={editingId === n.id} boardW={boardW} boardH={boardH}
@@ -161,7 +180,7 @@ function NoteView({ note, stacked, editing, boardW, boardH, onEdit, onDone, onFr
         </>
       ) : (
         <div className="note-body">
-          {note.body.trim() ? <Markdown text={note.body} onToggleTask={(i) => patch({ body: toggleTaskInSource(note.body, i) })} /> : <span className="muted">Empty note</span>}
+          {note.body.trim() ? <Markdown breaks text={note.body} onToggleTask={(i) => patch({ body: toggleTaskInSource(note.body, i) })} /> : <span className="muted">Empty note</span>}
         </div>
       )}
       {!editing && !stacked && <div className="note-grip" aria-hidden onPointerDown={start("resize")} />}

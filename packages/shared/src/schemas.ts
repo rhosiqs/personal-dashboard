@@ -117,7 +117,7 @@ export const DEFAULT_TABS: BoardTab[] = [{ id: "main", name: "Board" }];
 
 export const elementKinds = ["text", "note", "rect", "ellipse", "triangle", "diamond", "star", "line", "arrow", "double-arrow", "symbol", "image"] as const;
 /** Uploaded image file name on the server: id plus extension. */
-export const IMAGE_NAME_RE = /^[A-Za-z0-9_-]{8,64}\.(png|jpg|gif|webp)$/;
+export const IMAGE_NAME_RE = /^[A-Za-z0-9_-]{8,64}\.(png|jpg|gif|webp|ico)$/;
 export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const ElementKind = z.enum(elementKinds);
 export type ElementKind = z.infer<typeof ElementKind>;
@@ -171,6 +171,8 @@ export const QuickLink = z.object({
   title: z.string().max(200),
   url: z.string().max(2048),
   badge: z.string().max(4).optional(),
+  /** Site icon fetched from the URL, stored with the board images (served at /api/images/<name>). */
+  icon: z.string().regex(IMAGE_NAME_RE).optional(),
   color: SourceColor.optional(),
   order: z.number(),
 });

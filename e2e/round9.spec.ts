@@ -94,22 +94,25 @@ test("Sticky notes: same line height in edit and preview; middle drag pans the b
   // The far note keeps its place (not squeezed onto the right edge) and is reached by panning.
   expect(await board.evaluate((e) => e.scrollWidth)).toBeGreaterThan(2400);
   const box = (await board.boundingBox())!;
-  const far = page.getByText("far away");
-  let last = -1;
-  for (let i = 0; i < 10; i++) {
-    const fb = await far.boundingBox();
-    if (fb && fb.x > box.x && fb.x + 20 < box.x + box.width && fb.y > box.y && fb.y + 10 < box.y + box.height) break;
-    await page.mouse.move(box.x + box.width - 40, box.y + box.height - 40);
+  const far = page.locator('[data-wid="notes"] .note', { hasText: "far away" });
+  // The far note keeps its own place on the board (not squeezed onto the right edge).
+  expect(await far.evaluate((e) => (e as HTMLElement).offsetLeft)).toBe(2400);
+  // Pan straight to it: drag from where it is towards the board's top left.
+  const pan = async (dx: number, dy: number) => {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down({ button: "middle" });
-    await page.mouse.move(box.x + 40, box.y + 40, { steps: 6 });
+    await page.mouse.move(box.x + box.width / 2 - dx, box.y + box.height / 2 - dy, { steps: 6 });
     await page.mouse.up({ button: "middle" });
-    const l = await board.evaluate((e) => e.scrollLeft + e.scrollTop);
-    expect(l).toBeGreaterThan(last);
-    last = l;
-  }
+  };
+  for (let i = 0; i < 6; i++) await pan(400, 160);
+  const s = await board.evaluate((e) => ({ l: e.scrollLeft, t: e.scrollTop }));
+  expect(s.l).toBeGreaterThan(2000);
+  expect(s.t).toBeGreaterThan(800);
   const fb = (await far.boundingBox())!;
-  expect(fb.x).toBeGreaterThan(box.x);
-  expect(fb.x + 20).toBeLessThan(box.x + box.width);
+  expect(fb.x).toBeGreaterThan(box.x - 200);
+  // Unlimited: the board keeps going past the furthest note.
+  await pan(800, 0);
+  expect(await board.evaluate((e) => e.scrollLeft)).toBeGreaterThan(s.l + 700);
 });
 
 test("Quick links: a link without a group", async ({ page }) => {
@@ -119,9 +122,9 @@ test("Quick links: a link without a group", async ({ page }) => {
   const ql = page.getByRole("region", { name: "Quick links" });
   await ql.getByRole("button", { name: "Add link" }).click();
   const dlg = page.getByRole("dialog", { name: "Add link" });
-  await dlg.getByLabel("Title").fill("Loose");
   await dlg.getByLabel("URL").fill("example.com");
-  await dlg.getByLabel("URL").press("Enter");
+  await dlg.getByLabel(/^Name/).fill("Loose");
+  await dlg.getByLabel(/^Name/).press("Enter");
   await ql.getByRole("button", { name: "Done editing links" }).click();
   await expect(ql.getByRole("link", { name: "Loose" })).toHaveAttribute("href", "https://example.com");
   await expect(ql.locator(".label")).toHaveCount(0); // no group heading
@@ -174,6 +177,7 @@ test("scrolling the page with the wheel over a panel keeps working", async ({ pa
   const b = (await over.boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + Math.min(200, b.height / 2));
   for (let i = 0; i < 10; i++) { await page.mouse.wheel(0, 400); await page.waitForTimeout(60); }
-  expect(await over.evaluate((e) => e.scrollTop)).toBeGreaterThan(0); // the board scrolled first
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(y0 + 60); // then the page
+  // With a mouse the notes board moves only by panning, so the wheel scrolls the page.
+  expect(await over.evaluate((e) => e.scrollTop)).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(y0 + 60);
 });

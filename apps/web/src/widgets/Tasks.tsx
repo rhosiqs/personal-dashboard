@@ -39,7 +39,7 @@ export function Tasks() {
   const listFilter = cfg<string[]>(widget, "listFilter", []);
   const showCompleted = cfg<boolean>(widget, "showCompletedToday", false);
   useEffect(() => { setIncludeCompleted(showCompleted); }, [showCompleted]);
-  const [form, setForm] = useState<{ task?: TTTask } | null>(null);
+  const [form, setForm] = useState<{ task?: TTTask; priority?: Priority } | null>(null);
   const [detail, setDetail] = useState<TTTask | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -97,17 +97,17 @@ export function Tasks() {
       {st.error && (
         <div className="banner error" role="alert" style={{ margin: "0 12px 8px" }}><AlertCircle size={16} /><span className="grow">Sync failed: {st.error}</span><button className="linkish" onClick={refresh}>Retry</button></div>
       )}
-      {view === "matrix" ? <Matrix tasks={tasks} onOpen={setDetail} /> : <GroupedList tasks={tasks} by={view} onOpen={setDetail} />}
-      {form && <TaskForm task={form.task} projects={st.projects} inboxId={st.inboxId} onClose={() => setForm(null)} />}
+      {view === "matrix" ? <Matrix tasks={tasks} onOpen={setDetail} onNew={(priority) => setForm({ priority })} inboxId={st.inboxId} /> : <GroupedList tasks={tasks} by={view} onOpen={setDetail} />}
+      {form && <TaskForm task={form.task} priority={form.priority} projects={st.projects} inboxId={st.inboxId} onClose={() => setForm(null)} />}
       {detail && <TaskDetail task={st.tasks.find((t) => t.id === detail.id) ?? detail} projects={st.projects} onClose={() => setDetail(null)} onEdit={(t) => { setDetail(null); setForm({ task: t }); }} />}
     </>
   );
 }
 
-function Matrix({ tasks, onOpen }: { tasks: TTTask[]; onOpen: (t: TTTask) => void }) {
+function Matrix({ tasks, onOpen, onNew, inboxId }: { tasks: TTTask[]; onOpen: (t: TTTask) => void; onNew: (priority: Priority) => void; inboxId: string | null }) {
   const { width, fullscreen } = useWidget();
   const { rules, ctx } = useMatrixCtx();
-  const [over, setOver] = useState<QuadrantId | null>(null);
+  const [over, setOver] = useState<Placement | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [tab, setTab] = useState<Placement>("urgent_important");
   const placed = useMemo(() => {
@@ -138,6 +138,7 @@ function Matrix({ tasks, onOpen }: { tasks: TTTask[]; onOpen: (t: TTTask) => voi
         <div className={`quad-head fill-${role}`}>
           <span className={`swatch bg-${role}`} aria-hidden /><span className="ellipsis grow">{quadrantNames[q]}</span>
           <span className="mono caption">{placed[q].length}</span>
+          {p !== null && <button className="icon-btn sm" aria-label={`New task in ${quadrantNames[q]}`} title="New task here" onClick={() => onNew(p)}><Plus size={14} /></button>}
         </div>
         <div className="quad-body">
           {placed[q].map((t) => <TaskCard key={t.id} task={t} onOpen={onOpen} onDragStart={setDragId} onDragEnd={() => { setDragId(null); setOver(null); }} />)}
@@ -153,12 +154,27 @@ function Matrix({ tasks, onOpen }: { tasks: TTTask[]; onOpen: (t: TTTask) => voi
     );
   };
 
+  // Unsorted takes new tasks (+) and dropped tasks (2026-12-21): a task dropped here loses its
+  // priority and moves to the Inbox, which is what TickTick counts as unsorted.
+  const dropUnsorted = (e: DragEvent) => {
+    e.preventDefault();
+    setOver(null);
+    const t = tasks.find((x) => x.id === e.dataTransfer.getData("text/task-id"));
+    if (!t) return;
+    const patch: { priority?: Priority; projectId?: string } = {};
+    if (t.priority !== 0) patch.priority = 0;
+    if (inboxId && t.projectId !== inboxId) patch.projectId = inboxId;
+    if (Object.keys(patch).length) void updateTask(t, patch);
+  };
   const unsorted = (
-    <section className="quad unsorted" aria-label="Unsorted">
-      <div className="quad-head"><span className="swatch dashed" aria-hidden /><span className="grow">Unsorted</span><span className="mono caption">{placed.unsorted.length}</span></div>
+    <section className={cx("quad unsorted", over === "unsorted" && "drop-grey")} aria-label="Unsorted"
+      onDragOver={(e) => { if (dragId) { e.preventDefault(); setOver("unsorted"); } }} onDragLeave={() => setOver((o) => (o === "unsorted" ? null : o))} onDrop={dropUnsorted}>
+      <div className="quad-head"><span className="swatch dashed" aria-hidden /><span className="grow">Unsorted</span><span className="mono caption">{placed.unsorted.length}</span>
+        <button className="icon-btn sm" aria-label="New task in Unsorted" title="New task here" onClick={() => onNew(0)}><Plus size={14} /></button></div>
       <div className="quad-body">
         {placed.unsorted.map((t) => <TaskCard key={t.id} task={t} onOpen={onOpen} onDragStart={setDragId} onDragEnd={() => { setDragId(null); setOver(null); }} />)}
-        {placed.unsorted.length === 0 && <div className="caption" style={{ padding: "4px 2px" }}>Inbox is sorted</div>}
+        {over === "unsorted" && dragTask && <div className="drop-slot">Drop to remove its priority and move it to the Inbox</div>}
+        {placed.unsorted.length === 0 && over !== "unsorted" && <div className="caption" style={{ padding: "4px 2px" }}>Inbox is sorted</div>}
       </div>
     </section>
   );
@@ -302,7 +318,7 @@ function TaskDetail({ task, projects, onClose, onEdit }: { task: TTTask; project
   );
 }
 
-function TaskForm({ task, projects, inboxId, onClose }: { task?: TTTask; projects: TTProject[]; inboxId: string | null; onClose: () => void }) {
+function TaskForm({ task, priority: presetPriority, projects, inboxId, onClose }: { task?: TTTask; priority?: Priority; projects: TTProject[]; inboxId: string | null; onClose: () => void }) {
   const { rules, ctx, tz } = useMatrixCtx();
   const init = (() => {
     if (!task?.dueDate) return { date: "", time: "" };
@@ -315,7 +331,7 @@ function TaskForm({ task, projects, inboxId, onClose }: { task?: TTTask; project
   const [date, setDate] = useState(init.date);
   const [time, setTime] = useState(init.time);
   const [allDay, setAllDay] = useState(task ? task.isAllDay || !init.time : true);
-  const [priority, setPriority] = useState<Priority>(task?.priority ?? 0);
+  const [priority, setPriority] = useState<Priority>(task?.priority ?? presetPriority ?? 0);
   const [projectId, setProjectId] = useState(task?.projectId ?? inboxId ?? projects[0]?.id ?? "inbox");
 
   const dueIso = (() => {

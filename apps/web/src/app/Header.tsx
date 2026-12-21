@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, Expand, Grid3x3, LayoutGrid, Loader2, Plus, Settings as SettingsIcon, Shapes, Shrink, X } from "lucide-react";
+import { AlertCircle, Check, Expand, Monitor, Moon, Sun, Grid3x3, LayoutGrid, Loader2, Plus, Settings as SettingsIcon, Shapes, Shrink, X } from "lucide-react";
 import { togglePageFullscreen, usePageFullscreen } from "./pageFullscreen";
 import { defaultWidgetConfig, elementKinds, tabOf, tabsOf, widgetTitles, widgetTypes, type Layout, type WidgetType } from "@pd/shared";
 import { store, useDoc, useStore } from "../lib/store";
@@ -13,9 +13,22 @@ import { widgetIcon } from "../widgets/registry";
 
 export function SaveIndicator() {
   const s = useStore((x) => x.status);
-  if (s.kind === "saving") return <span className="save-ind saving" role="status"><Loader2 size={14} className="spin" aria-hidden />Saving…</span>;
+  if (s.kind === "saving") return <span className="save-ind saving" role="status"><Loader2 size={14} className="spin" aria-hidden /><span className="save-txt">Saving…</span></span>;
   if (s.kind === "offline") return <span className="save-ind error" role="status"><AlertCircle size={14} aria-hidden />Offline{s.retryIn !== undefined ? ` · retrying in ${s.retryIn} s` : ""}</span>;
-  return <span className="save-ind" role="status"><Check size={14} aria-hidden />Saved</span>;
+  return <span className="save-ind" role="status"><Check size={14} aria-hidden /><span className="save-txt">Saved</span></span>;
+}
+
+/** Appearance in the top bar: one click cycles System → Light → Dark (also in Settings > General). */
+function ThemeToggle() {
+  const theme = useDoc("settings").theme;
+  const next = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
+  const Icon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
+  const label = `Appearance: ${theme === "system" ? "System" : theme === "light" ? "Light" : "Dark"} (click for ${next === "system" ? "System" : next === "light" ? "Light" : "Dark"})`;
+  return (
+    <button className="icon-btn" aria-label={label} title={label} onClick={() => store.update("settings", (s) => { s.theme = next; })}>
+      <Icon size={16} />
+    </button>
+  );
 }
 
 export function Header({ editing, setEditing, mode }: { editing: boolean; setEditing: (v: boolean) => void; mode: Mode }) {
@@ -29,6 +42,7 @@ export function Header({ editing, setEditing, mode }: { editing: boolean; setEdi
       {(!fs || showTabsInFs) && <TabStrip editing={editing} />}
       <SaveIndicator />
       <span className="grow" />
+      <ThemeToggle />
       {editing && mode !== "phone" && (
         <span style={{ position: "relative" }}>
           <button className="btn small" aria-expanded={insert} onClick={() => setInsert((m) => !m)}><Shapes size={14} />Insert</button>
@@ -44,9 +58,9 @@ export function Header({ editing, setEditing, mode }: { editing: boolean; setEdi
       <button className="btn small ghost edit-toggle" aria-pressed={editing} onClick={() => setEditing(!editing)}>
         <span className="mini-switch" aria-hidden />{mode === "phone" ? "Edit" : "Edit layout"}
       </button>
-      <button className="icon-btn" aria-pressed={fs} aria-label={fs ? "Exit full screen (F11 or Esc)" : "Full screen (F11)"} title={fs ? "Exit full screen (F11 or Esc)" : "Full screen (F11)"} onClick={togglePageFullscreen}>
+      {mode !== "phone" && <button className="icon-btn" aria-pressed={fs} aria-label={fs ? "Exit full screen (F11 or Esc)" : "Full screen (F11)"} title={fs ? "Exit full screen (F11 or Esc)" : "Full screen (F11)"} onClick={togglePageFullscreen}>
         {fs ? <Shrink size={16} /> : <Expand size={16} />}
-      </button>
+      </button>}
       <a className="icon-btn" aria-label="Settings" title="Settings" {...linkProps("/settings")}><SettingsIcon size={16} /></a>
     </header>
   );
@@ -55,7 +69,10 @@ export function Header({ editing, setEditing, mode }: { editing: boolean; setEdi
 function AddWidgetMenu({ onClose }: { onClose: () => void }) {
   const layout = useDoc("layout");
   const tab = useActiveTab();
-  const hidden = layout.widgets.filter((w) => !w.visible);
+  // Only this tab's hidden widgets, folded away under the add list (2026-12-21: listing every hidden
+  // widget of every tab first was noise).
+  const tabs = tabsOf(layout);
+  const hidden = layout.widgets.filter((w) => !w.visible && tabOf(w, tabs) === tab);
   // A shown widget comes onto the tab shown now, at its old spot if free, else the nearest free spot.
   const show = (id: string) => store.update("layout", (l) => {
     l.widgets.find((w) => w.id === id)!.visible = true;
@@ -70,29 +87,28 @@ function AddWidgetMenu({ onClose }: { onClose: () => void }) {
   });
   return (
     <Popover float onClose={onClose} style={{ right: 0, top: 24, width: 260, maxHeight: "calc(100vh - 40px)", overflowY: "auto" }} label="Add widget">
-      <div className="label" style={{ padding: "4px 10px" }}>Hidden widgets</div>
-      {hidden.length === 0 ? (
-        <div className="caption" style={{ padding: "4px 10px 8px" }}>All widgets are on the board. Hide one with its eye button to see it here.</div>
-      ) : (
-        <div className="menu">
-          {hidden.map((w) => {
-            const Icon = widgetIcon[w.type];
-            return (
-              <button key={w.id} onClick={() => { show(w.id); onClose(); }}>
-                <Icon size={16} className="muted" aria-hidden /><span className="grow ellipsis">{w.title}</span><span style={{ color: "var(--amber)", fontSize: 12 }}>Show</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
       <div className="menu">
-        <hr />
         <div className="label" style={{ padding: "4px 10px" }}>Add a widget (any kind, as many as you like)</div>
         {widgetTypes.map((t) => {
           const Icon = widgetIcon[t];
           return <button key={t} onClick={() => { addNew(t); onClose(); }}><Icon size={16} className="muted" aria-hidden />{widgetTitles[t]}</button>;
         })}
       </div>
+      {hidden.length > 0 && (
+        <details className="hidden-list" style={{ borderTop: "1px solid var(--line)", marginTop: 4 }}>
+          <summary className="label" style={{ padding: "6px 10px", cursor: "pointer" }}>Hidden on this tab ({hidden.length})</summary>
+          <div className="menu">
+            {hidden.map((w) => {
+              const Icon = widgetIcon[w.type];
+              return (
+                <button key={w.id} onClick={() => { show(w.id); onClose(); }}>
+                  <Icon size={16} className="muted" aria-hidden /><span className="grow ellipsis">{w.title}</span><span style={{ color: "var(--amber)", fontSize: 12 }}>Show</span>
+                </button>
+              );
+            })}
+          </div>
+        </details>
+      )}
     </Popover>
   );
 }
@@ -148,8 +164,8 @@ function TabStrip({ editing }: { editing: boolean }) {
         {addMenu && (
           <Popover float onClose={() => setAddMenu(false)} style={{ top: 20, left: 0, width: 240 }} label="Add tab">
             <div className="menu">
-              <button onClick={() => add("board")}><LayoutGrid size={14} /><span>Board<span className="caption" style={{ display: "block" }}>Widgets lined up, no overlap</span></span></button>
-              <button onClick={() => add("whiteboard")}><Grid3x3 size={14} /><span>Whiteboard<span className="caption" style={{ display: "block" }}>Dot grid, pan with middle or Shift + right drag</span></span></button>
+              <button className="rich" onClick={() => add("board")}><LayoutGrid size={14} /><span>Board<span className="caption">Widgets lined up, no overlap</span></span></button>
+              <button className="rich" onClick={() => add("whiteboard")}><Grid3x3 size={14} /><span>Whiteboard<span className="caption">Dot grid, pan with middle or Shift + right drag</span></span></button>
             </div>
           </Popover>
         )}
