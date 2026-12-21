@@ -44,12 +44,18 @@ export function WorldClock() {
   if (!zones.length) return <div className="caption" style={{ padding: 16, textAlign: "center" }}>No cities yet. Add some in this widget's settings.</div>;
   const n = zones.length;
   const availH = (fullscreen ? height * 0.8 : height - 46) - 12;
-  const cols = clampN(Math.floor((width - 16) / 150), 1, n);
-  const rows = Math.ceil(n / cols);
-  const cellW = (width - 24) / cols, cellH = availH / rows;
-  const label = clampN(Math.round(cellH * 0.16), 11, 28);
-  const sub = clampN(Math.round(cellH * 0.13), 10, 22);
-  const big = fitDigits(cellW - 12, cellH - label * 1.4 - sub * 1.4 - 8, 5 + (settings.clock.hour12 ? 1.5 : 0), { min: 14, max: 220 });
+  // Use the space (2026-12-21): try every column count and keep the one with the biggest digits,
+  // so a wide, short widget puts the cities side by side instead of stacking them.
+  const chars = 5 + (settings.clock.hour12 ? 1.5 : 0);
+  const sizeFor = (c: number) => {
+    const r = Math.ceil(n / c);
+    const cw = (width - 24) / c, ch = availH / r;
+    const lb = clampN(Math.round(ch * 0.16), 11, 28), sb = clampN(Math.round(ch * 0.13), 10, 22);
+    return { c, lb, sb, big: fitDigits(cw - 12, ch - lb * 1.4 - sb * 1.4 - 8, chars, { min: 14, max: 220 }) };
+  };
+  let best = sizeFor(1);
+  for (let c = 2; c <= n; c++) { const s = sizeFor(c); if (s.big > best.big + 0.5) best = s; }
+  const { c: cols, lb: label, sb: sub, big } = best;
   return (
     <div style={{ height: "100%", display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, alignContent: "center", alignItems: "center", padding: "0 12px 12px", gap: 0 }}>
       {zones.map((z, i) => {

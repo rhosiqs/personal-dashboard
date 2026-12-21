@@ -23,6 +23,8 @@ export type FrameActions = {
   remove?: () => void;
   /** Board tabs this widget can move to (other than its own), and how to move it. */
   moveTo?: { tabs: { id: string; name: string }[]; move: (tab: string) => void };
+  /** Board tabs a copy can go to (this one included), and how to copy it with its data. */
+  copyTo?: { tabs: { id: string; name: string }[]; copy: (tab: string) => void };
 };
 
 type Props = {
@@ -140,6 +142,15 @@ function WidgetMenu({ widget, actions, fit, close, ctx }: { widget: Widget; acti
             <select className="select" aria-label="Move to tab" value="" onChange={(e) => { if (e.target.value) { actions.moveTo!.move(e.target.value); close(); } }}>
               <option value="">Choose a tab…</option>
               {actions.moveTo.tabs.map((t) => <option key={t.id} value={t.id}>{t.name || "Untitled"}</option>)}
+            </select>
+          </label>
+        )}
+        {actions.copyTo && (
+          <label className="field" style={{ padding: "4px 10px" }}>
+            <span>Copy to tab (with its notes, links, cards or entries)</span>
+            <select className="select" aria-label="Copy to tab" value="" onChange={(e) => { if (e.target.value) { actions.copyTo!.copy(e.target.value); close(); } }}>
+              <option value="">Choose a tab…</option>
+              {actions.copyTo.tabs.map((t) => <option key={t.id} value={t.id}>{t.name || "Untitled"}</option>)}
             </select>
           </label>
         )}

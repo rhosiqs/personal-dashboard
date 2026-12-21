@@ -288,3 +288,8 @@ html.page-fs { background: var(--ink); }
 .board-wrap.whiteboard { height: calc(100vh - 21px); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .board-wrap.whiteboard .board { margin: 0; background-color: var(--ink); background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 22%, transparent) 1px, transparent 1.4px); background-size: 16px 16px; background-position: 0 0; }
 html.page-fs .board-wrap.whiteboard { height: 100vh; }
+/* Two-line menu items (title + caption): height follows the text, nothing stacks on top of each other. */
+.menu button.rich { height: auto; min-height: 32px; padding: 6px 10px; align-items: flex-start; line-height: 18px; }
+.menu button.rich > svg { margin-top: 2px; flex: none; }
+.menu button.rich .caption { display: block; line-height: 16px; white-space: normal; }
+@media (max-width: 600px) { .save-ind .save-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }

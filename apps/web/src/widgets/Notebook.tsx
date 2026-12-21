@@ -18,14 +18,14 @@ import { sql } from "@codemirror/lang-sql";
 import { r } from "@codemirror/legacy-modes/mode/r";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
 import type { NotebookFileMeta, NotebookIndex } from "@pd/shared";
-import { FilePlus, FileCode2, Pencil, Plus, Search, Trash2, WrapText, X } from "lucide-react";
+import { FilePlus, FileCode2, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, Trash2, WrapText, X } from "lucide-react";
 import { cfg, useWidget } from "../canvas/context";
 import { HeaderActions } from "../canvas/WidgetFrame";
 import { api, ApiError } from "../lib/api";
 import { store, useDoc } from "../lib/store";
 import { Markdown } from "../lib/markdown";
 import { Confirm, Dialog, EmptyState, Popover, Segmented } from "../ui/ui";
-import { cx } from "../lib/util";
+import { clampN, cx } from "../lib/util";
 
 // ---- buffers (memory only; the server holds the files) ----------------------
 
@@ -184,7 +184,27 @@ export function Notebook() {
   const settings = useDoc("settings");
   useBufs();
   const preview = cfg<"source" | "split" | "preview">(widget, "preview", "source");
-  const showFiles = (width >= 560 || fullscreen) && cfg<boolean>(widget, "showFiles", true);
+  const filesOn = cfg<boolean>(widget, "showFiles", true);
+  const showFiles = (width >= 560 || fullscreen) && filesOn;
+  // Draggable split between the file list and the editor (2026-12-21); stored per widget.
+  const fullW = fullscreen ? window.innerWidth : width;
+  const savedW = cfg<number>(widget, "filesWidth", 176);
+  const [liveW, setLiveW] = useState<number | null>(null);
+  const filesW = Math.round(clampN(liveW ?? savedW, 120, Math.max(140, fullW * 0.6)));
+  const startSplit = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget; el.setPointerCapture(e.pointerId);
+    const sx = e.clientX, w0 = filesW;
+    let last = w0;
+    const move = (ev: PointerEvent) => { last = w0 + ev.clientX - sx; setLiveW(last); };
+    const up = () => {
+      el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
+      setLiveW(null);
+      setConfig({ filesWidth: Math.round(clampN(last, 120, Math.max(140, fullW * 0.6))) });
+    };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  };
   const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "rename" | "delete"; file: NotebookFileMeta } | { kind: "saveDraft"; file: NotebookFileMeta; closing: boolean } | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [filesMenu, setFilesMenu] = useState(false);
@@ -278,10 +298,11 @@ export function Notebook() {
       </HeaderActions>
       <div className="nb">
         {showFiles && (
-          <aside className="nb-files">
+          <aside className="nb-files" style={{ width: filesW }}>
             <div className="row" style={{ padding: "6px 8px 4px 10px" }}>
               <span className="label grow">Files</span>
               <button className="icon-btn sm" aria-label="New file" title="New file" onClick={() => setDialog({ kind: "new" })}><FilePlus size={14} /></button>
+              <button className="icon-btn sm" aria-label="Hide file list" title="Hide file list" onClick={() => setConfig({ showFiles: false })}><PanelLeftClose size={14} /></button>
             </div>
             <div className="scroll grow">
               {files.length === 0 && <div className="caption" style={{ padding: "4px 10px" }}>No files yet.</div>}
@@ -295,8 +316,16 @@ export function Notebook() {
             </div>
           </aside>
         )}
+        {showFiles && (
+          <div className="nb-split" role="separator" aria-orientation="vertical" aria-label="Resize file list" aria-valuenow={filesW}
+            tabIndex={0} onPointerDown={startSplit} onDoubleClick={() => setConfig({ filesWidth: 176 })}
+            onKeyDown={(e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setConfig({ filesWidth: Math.round(clampN(filesW + (e.key === "ArrowLeft" ? -16 : 16), 120, Math.max(140, fullW * 0.6))) }); } }} />
+        )}
         <div className="nb-main">
           <div className="nb-tabs" role="tablist" aria-label="Open files">
+            {!showFiles && (width >= 560 || fullscreen) && (
+              <button className="icon-btn sm" style={{ flex: "none" }} aria-label="Show file list" title="Show file list" onClick={() => setConfig({ showFiles: true })}><PanelLeftOpen size={14} /></button>
+            )}
             {!showFiles && (
               <span style={{ position: "relative", flex: "none" }}>
                 <button className="icon-btn sm" aria-label="Files" aria-expanded={filesMenu} onClick={() => setFilesMenu((m) => !m)}><FileCode2 size={14} /></button>

@@ -6,10 +6,11 @@ import { store, useDoc } from "../lib/store";
 import { WidgetFrame, type FrameActions } from "./WidgetFrame";
 import { placeOnTab, clampBox, dropPush, fitInPlace, pushDrop, GRID, pushResize, layoutKey, MARGIN, normalizeItems, overlaps, refWidth, renderRects, scaleFor, GAP, type Box, type Mode, type Rect } from "./layoutMath";
 import { WidgetBody } from "../widgets/registry";
-import { cx } from "../lib/util";
+import { clampN, cx } from "../lib/util";
 import { useActiveTab } from "../app/tabs";
 import { addImageFiles, ElementsLayer } from "./Elements";
 import { usePan } from "../lib/pan";
+import { copyWidgetTo } from "./copyWidget";
 
 type Draft = { id: string; x: number; y: number; w: number; h: number };
 
@@ -62,6 +63,7 @@ export function Board({ mode, editing, viewport }: { mode: Mode; editing: boolea
   const actionsFor = (w: Widget): FrameActions => ({
     ...makeActions(w, mode, () => toggleFullscreen(w.id)),
     moveTo: tabs.length > 1 ? { tabs: tabs.filter((t) => t.id !== active), move: (tab) => store.update("layout", (l) => { placeOnTab(l, w.id, tab); }) } : undefined,
+    copyTo: { tabs: tabs.map((t) => (t.id === active ? { ...t, name: `${t.name || "Untitled"} (this tab)` } : t)), copy: (tab) => { copyWidgetTo(w, tab); store.showToast({ text: `Copied ${w.title}` }); } },
   });
 
   if (mode === "phone") return <PhoneStack widgets={visible} layout={layout} editing={editing} fullscreenId={fullscreenId} actionsFor={actionsFor} viewport={viewport} />;
@@ -488,7 +490,13 @@ function PhoneStack({ widgets, layout, editing, fullscreenId, actionsFor, viewpo
   const sorted = [...widgets].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const [drag, setDrag] = useState<{ id: string; startY: number; dy: number } | null>(null);
   const els = useRef(new Map<string, HTMLDivElement>());
-  const phoneHeights: Record<string, number> = { notes: 492, notebook: 576, calendar: 408, journal: 460 };
+  // Clock, Timer and Stopwatch get a height from the phone's width, so their digits are sized for the
+  // screen (they had no height, and the digits came out tiny next to the date and buttons; 2026-12-21).
+  const pw = viewport - 24;
+  const phoneHeights: Record<string, number> = {
+    notes: 492, notebook: 576, calendar: 408, journal: 460,
+    clock: Math.round(clampN(pw * 0.5, 170, 260)), timer: Math.round(clampN(pw * 0.6, 200, 300)), stopwatch: Math.round(clampN(pw * 0.62, 210, 310)),
+  };
 
   const onDown = (id: string) => (e: PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button")) return;

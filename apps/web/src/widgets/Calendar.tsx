@@ -170,7 +170,9 @@ function AgendaRow({ e, tz, hour12, onPick }: { e: CalendarEvent; tz: string; ho
 function TimeGrid({ days, events, today, hourPx, onPick, selected }: {
   days: string[]; events: CalendarEvent[]; today: string; hourPx: number; onPick: (e: CalendarEvent) => void; selected: CalendarEvent | null;
 }) {
-  const tz = useDoc("settings").timezone;
+  const settings = useDoc("settings");
+  const tz = settings.timezone;
+  const hour12 = settings.clock.hour12;
   const { mode, fullscreen } = useWidget();
   // Phone: no inner scrolling in Day/Week; the whole day is laid out and the page scrolls.
   const flat = mode === "phone" && !fullscreen;
@@ -223,16 +225,30 @@ function TimeGrid({ days, events, today, hourPx, onPick, selected }: {
             return (
               <div key={k} className="tg-col">
                 {Array.from({ length: 24 }, (_, h) => <div key={h} style={{ height: hourPx, borderTop: "1px solid var(--line)" }} />)}
-                {placed.map(({ e, s, en, lane }) => (
-                  <button key={e.uid + e.start} className={cx("tg-ev", selected?.uid === e.uid && selected.start === e.start && "sel")}
-                    style={{
-                      top: ((s - dayStart) / 3_600_000) * hourPx, height: Math.max(16, ((en - s) / 3_600_000) * hourPx - 2),
-                      left: `calc(${(lane / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)`, borderLeftColor: sourceColorVar(e.sourceId),
-                    }}
-                    onClick={() => onPick(e)}>
-                    <span className="ellipsis" style={{ fontWeight: 500 }}>{e.title || "(No title)"}</span>
-                  </button>
-                ))}
+                {placed.map(({ e, s, en, lane }) => {
+                  // Like Google Calendar: the time shows with the title (below it when the block has room, else after it).
+                  const h = Math.max(16, ((en - s) / 3_600_000) * hourPx - 2);
+                  const time = eventTimeText(e, tz, hour12);
+                  const tall = h >= 30;
+                  return (
+                    <button key={e.uid + e.start} className={cx("tg-ev", tall && "tall", selected?.uid === e.uid && selected.start === e.start && "sel")}
+                      title={`${e.title || "(No title)"} · ${time}`}
+                      style={{
+                        top: ((s - dayStart) / 3_600_000) * hourPx, height: h,
+                        left: `calc(${(lane / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)`, borderLeftColor: sourceColorVar(e.sourceId),
+                      }}
+                      onClick={() => onPick(e)}>
+                      {tall ? (
+                        <>
+                          <span className="tg-ev-title" style={{ WebkitLineClamp: Math.max(1, Math.floor((h - 18) / 14)) }}>{e.title || "(No title)"}</span>
+                          <span className="tg-ev-time mono">{time}</span>
+                        </>
+                      ) : (
+                        <span className="ellipsis"><span style={{ fontWeight: 500 }}>{e.title || "(No title)"}</span><span className="tg-ev-time mono">, {time.split("–")[0]}</span></span>
+                      )}
+                    </button>
+                  );
+                })}
                 {k === today && <NowLine dayStart={dayStart} hourPx={hourPx} />}
               </div>
             );

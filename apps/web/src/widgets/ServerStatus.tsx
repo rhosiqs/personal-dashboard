@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { SystemSample, SystemStats, SystemVolume } from "@pd/shared";
+import { useEffect, useRef, useState } from "react";
+import type { SystemSample, SystemStats } from "@pd/shared";
 import { useWidget } from "../canvas/context";
 import { get } from "../lib/api";
-import { clampN } from "../lib/util";
+import { clampN, cx } from "../lib/util";
 
 /** History window drawn in every graph, like Task Manager's 60-second graphs (ours: 3 minutes). */
 const WINDOW_MS = 180_000;
@@ -96,46 +96,20 @@ function Graph({ times, series, max, height, label }: { times: number[]; series:
   );
 }
 
-function Bar({ value, color, label }: { value: number; color: string; label: string }) {
-  return (
-    <div className="sys-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}>
-      <div style={{ width: `${clampN(value, 0, 100)}%`, background: value >= 90 ? "var(--role-red)" : color }} />
-    </div>
-  );
-}
-
-function Tile({ title, sub, value, color, children, kind }: { title: string; sub?: string; value: ReactNode; color: string; children: ReactNode; kind: string }) {
-  return (
-    <section className="sys-tile" data-sys={kind} aria-label={title}>
-      <div className="sys-head">
-        <span className="sys-swatch" style={{ background: color }} aria-hidden />
-        <span className="sys-title ellipsis">{title}</span>
-        <span className="sys-value mono">{value}</span>
-      </div>
-      {sub && <div className="caption ellipsis sys-sub" title={sub}>{sub}</div>}
-      {children}
-    </section>
-  );
-}
-
-function Volume({ v, color }: { v: SystemVolume; color: string }) {
-  const used = v.total ? (100 * v.used) / (v.used + v.avail || v.total) : 0;
-  return (
-    <div className="sys-vol" data-mount={v.mount}>
-      <div className="row" style={{ gap: 6 }}>
-        <span className="mono ellipsis grow" title={`${v.mount} (${v.fs})`}>{v.mount}</span>
-        <span className="caption mono">{fmtBytes(v.avail)} free of {fmtBytes(v.total)}</span>
-      </div>
-      <Bar value={used} color={color} label={`${v.mount} used`} />
-    </div>
-  );
-}
-
 const C = { cpu: "var(--source-blue)", mem: "var(--source-purple)", disk: "var(--source-green)", net: "var(--source-orange)", sens: "var(--source-teal)", tx: "var(--source-pink)" };
 
-/** Server status: CPU, memory, disks, network and fans of the server the dashboard runs on. */
+type Item = {
+  key: string; title: string; value: string; sub?: string; color: string;
+  series: Series[]; max: number | null; stats: [string, string][];
+};
+
+/**
+ * Server status in the style of Windows 11 Task Manager's Performance page (2026-12-21): a list of
+ * CPU, Memory, Disks, Network and Fans on the left, each with a small live graph and one value; the
+ * selected one is shown large on the right with a few key numbers. Narrow widgets show only the list.
+ */
 export function ServerStatus() {
-  const { width, height, fullscreen } = useWidget();
+  const { widget, width, height, fullscreen, setConfig } = useWidget();
   const { samples, error } = useSystemStats();
   const s = samples[samples.length - 1];
   if (!s) {
@@ -146,151 +120,90 @@ export function ServerStatus() {
     );
   }
   const times = samples.map((x) => x.t);
-  const tiles: { kind: string; extra: number; node: (gh: number) => ReactNode }[] = [];
-
-  tiles.push({
-    kind: "cpu", extra: s.cpu.perCore.length > 1 ? 1 : 0,
-    node: (gh: number) => (
-      <Tile kind="cpu" title="CPU" sub={s.cpu.model || undefined} value={pct(s.cpu.pct)} color={C.cpu}>
-        <Graph times={times} series={[{ values: samples.map((x) => x.cpu.pct), color: C.cpu }]} max={100} height={gh} label="CPU usage, last 3 minutes" />
-        {s.cpu.perCore.length > 1 && (
-          <div className="sys-cores" title="Usage per logical processor">
-            {s.cpu.perCore.map((v, i) => <div key={i} className="sys-core" style={{ background: `color-mix(in srgb, ${C.cpu} ${Math.round(12 + v * 0.88)}%, transparent)` }} title={`CPU ${i}: ${pct(v)}`} />)}
-          </div>
-        )}
-        <div className="sys-facts caption">
-          {s.cpu.mhz !== null && <span>{(s.cpu.mhz / 1000).toFixed(2)} GHz</span>}
-          {s.cpu.tempC !== null && <span>{Math.round(s.cpu.tempC)} °C</span>}
-          <span>{s.cpu.cores} cores, {s.cpu.threads} threads</span>
-          <span>Load {s.host.load.map((l) => l.toFixed(2)).join(" ")}</span>
-        </div>
-      </Tile>
-    ),
+  const items: Item[] = [];
+  items.push({
+    key: "cpu", title: "CPU", value: pct(s.cpu.pct), color: C.cpu, max: 100,
+    sub: s.cpu.mhz !== null ? `${(s.cpu.mhz / 1000).toFixed(2)} GHz` : undefined,
+    series: [{ values: samples.map((x) => x.cpu.pct), color: C.cpu }],
+    stats: [
+      ["Utilization", pct(s.cpu.pct)],
+      ...(s.cpu.mhz !== null ? [["Speed", `${(s.cpu.mhz / 1000).toFixed(2)} GHz`] as [string, string]] : []),
+      ...(s.cpu.tempC !== null ? [["Temperature", `${Math.round(s.cpu.tempC)} °C`] as [string, string]] : []),
+      ["Cores", `${s.cpu.cores} (${s.cpu.threads} threads)`],
+      ["Up time", fmtUptime(s.host.uptimeS)],
+    ],
   });
-
   const memPct = s.mem.total ? (100 * s.mem.used) / s.mem.total : 0;
-  tiles.push({
-    kind: "mem", extra: 0,
-    node: (gh: number) => (
-      <Tile kind="mem" title="Memory" sub={`${fmtBytes(s.mem.used)} of ${fmtBytes(s.mem.total)} in use`} value={pct(memPct)} color={C.mem}>
-        <Graph times={times} series={[{ values: samples.map((x) => (x.mem.total ? (100 * x.mem.used) / x.mem.total : 0)), color: C.mem }]} max={100} height={gh} label="Memory in use, last 3 minutes" />
-        <div className="sys-facts caption">
-          <span>Available {fmtBytes(s.mem.available)}</span>
-          <span>Cached {fmtBytes(s.mem.cached)}</span>
-          {s.mem.swapTotal > 0 && <span>Swap {fmtBytes(s.mem.swapUsed)} of {fmtBytes(s.mem.swapTotal)}</span>}
-        </div>
-      </Tile>
-    ),
+  items.push({
+    key: "mem", title: "Memory", value: `${fmtBytes(s.mem.used)} / ${fmtBytes(s.mem.total, 0)}`, sub: pct(memPct), color: C.mem, max: 100,
+    series: [{ values: samples.map((x) => (x.mem.total ? (100 * x.mem.used) / x.mem.total : 0)), color: C.mem }],
+    stats: [["In use", fmtBytes(s.mem.used)], ["Available", fmtBytes(s.mem.available)], ["Cached", fmtBytes(s.mem.cached)],
+      ...(s.mem.swapTotal > 0 ? [["Swap", `${fmtBytes(s.mem.swapUsed)} / ${fmtBytes(s.mem.swapTotal)}`] as [string, string]] : [])],
   });
-
   for (const d of s.disks) {
     const hist = samples.map((x) => x.disks.find((y) => y.name === d.name));
-    tiles.push({
-      kind: "disk", extra: d.volumes.length,
-      node: (gh: number) => (
-        <Tile kind="disk" title={`Disk ${d.name}`} sub={[d.model, d.size ? fmtBytes(d.size, 0) : ""].filter(Boolean).join(" · ") || undefined} value={pct(d.busyPct)} color={C.disk}>
-          <Graph times={times} series={[{ values: hist.map((x) => x?.busyPct ?? 0), color: C.disk }]} max={100} height={gh} label={`Disk ${d.name} active time, last 3 minutes`} />
-          <div className="sys-facts caption">
-            <span>Active time {pct(d.busyPct)}</span>
-            <span>Read {fmtRate(d.readBps)}</span>
-            <span>Write {fmtRate(d.writeBps)}</span>
-          </div>
-          {d.volumes.map((v) => <Volume key={v.mount} v={v} color={C.disk} />)}
-        </Tile>
-      ),
+    items.push({
+      key: `disk:${d.name}`, title: `Disk ${d.name}`, value: pct(d.busyPct), sub: d.model || (d.size ? fmtBytes(d.size, 0) : undefined), color: C.disk, max: 100,
+      series: [{ values: hist.map((x) => x?.busyPct ?? 0), color: C.disk }],
+      stats: [["Active time", pct(d.busyPct)], ["Read", fmtRate(d.readBps)], ["Write", fmtRate(d.writeBps)],
+        ...d.volumes.slice(0, 3).map((v) => [v.mount, `${fmtBytes(v.avail)} free of ${fmtBytes(v.total)}`] as [string, string])],
     });
   }
-  if (s.volumes.length) {
-    tiles.push({
-      kind: "volumes", extra: s.volumes.length,
-      node: () => (
-        <Tile kind="volumes" title="Volumes" value="" color={C.disk}>
-          {s.volumes.map((v) => <Volume key={v.mount} v={v} color={C.disk} />)}
-        </Tile>
-      ),
-    });
-  }
-
   for (const n of s.net) {
     const hist = samples.map((x) => x.net.find((y) => y.name === n.name));
-    tiles.push({
-      kind: "net", extra: 0,
-      node: (gh: number) => (
-        <Tile kind="net" title={`Network ${n.name}`} sub={n.speedMbps ? `Link ${n.speedMbps >= 1000 ? `${n.speedMbps / 1000} Gbps` : `${n.speedMbps} Mbps`}` : undefined}
-          value={<span className="sys-netval"><span style={{ color: C.net }}>↓</span>{fmtBits(n.rxBps)} <span style={{ color: C.tx }}>↑</span>{fmtBits(n.txBps)}</span>} color={C.net}>
-          <Graph times={times} height={gh} max={null} label={`Network ${n.name} receive and send, last 3 minutes`}
-            series={[{ values: hist.map((x) => x?.rxBps ?? 0), color: C.net }, { values: hist.map((x) => x?.txBps ?? 0), color: C.tx, fill: false }]} />
-          <div className="sys-facts caption">
-            <span><span style={{ color: C.net }}>Receive</span> {fmtBits(n.rxBps)}</span>
-            <span><span style={{ color: C.tx }}>Send</span> {fmtBits(n.txBps)}</span>
-            <span>Total ↓{fmtBytes(n.rxTotal)} ↑{fmtBytes(n.txTotal)}</span>
-          </div>
-        </Tile>
-      ),
+    items.push({
+      key: `net:${n.name}`, title: n.name, value: `↓ ${fmtBits(n.rxBps)}`, sub: `↑ ${fmtBits(n.txBps)}`, color: C.net, max: null,
+      series: [{ values: hist.map((x) => x?.rxBps ?? 0), color: C.net }, { values: hist.map((x) => x?.txBps ?? 0), color: C.tx, fill: false }],
+      stats: [["Receive", fmtBits(n.rxBps)], ["Send", fmtBits(n.txBps)],
+        ...(n.speedMbps ? [["Link speed", n.speedMbps >= 1000 ? `${n.speedMbps / 1000} Gbps` : `${n.speedMbps} Mbps`] as [string, string]] : [])],
+    });
+  }
+  if (s.fans.length) {
+    const maxRpm = Math.max(0, ...s.fans.map((f) => f.rpm));
+    items.push({
+      key: "fans", title: "Fans", value: `${maxRpm} RPM`, color: C.sens, max: null,
+      series: s.fans.map((_, i) => ({ values: samples.map((x) => x.fans[i]?.rpm ?? 0), color: i === 0 ? C.sens : `color-mix(in srgb, ${C.sens} ${Math.max(35, 100 - i * 25)}%, var(--text-muted))`, fill: i === 0 })),
+      stats: [...s.fans.slice(0, 4).map((f) => [f.label, f.rpm === 0 ? "Stopped" : `${f.rpm} RPM`] as [string, string]),
+        ...s.temps.slice(0, 2).map((t) => [t.label, `${Math.round(t.c)} °C`] as [string, string])],
     });
   }
 
-  const fanHist = (i: number) => samples.map((x) => x.fans[i]?.rpm ?? 0);
-  const maxRpm = Math.max(0, ...s.fans.map((f) => f.rpm));
-  tiles.push({
-    kind: "fans", extra: Math.max(1, s.fans.length) + Math.min(s.temps.length, 8) / 2,
-    node: (gh: number) => (
-      <Tile kind="fans" title="Fans" sub={s.fans.length ? undefined : "No fan sensors found"} value={s.fans.length ? `${maxRpm} RPM` : "—"} color={C.sens}>
-        {s.fans.length > 0 && (
-          <Graph times={times} height={gh} max={null} label="Fan speeds, last 3 minutes"
-            series={s.fans.map((_, i) => ({ values: fanHist(i), color: i === 0 ? C.sens : `color-mix(in srgb, ${C.sens} ${Math.max(35, 100 - i * 20)}%, var(--text-muted))`, fill: i === 0 }))} />
-        )}
-        {s.fans.length > 0 ? (
-          <div className="sys-list">
-            {s.fans.map((f, i) => (
-              <div key={`${f.chip}-${f.label}-${i}`} className="row" data-fan={f.label}>
-                <span className="ellipsis grow" title={f.chip}>{f.label}</span>
-                <span className="mono">{f.rpm === 0 ? "Stopped" : `${f.rpm} RPM`}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="caption">The motherboard does not report fan speeds to Linux. Loading its sensor driver (for example with sensors-detect from lm-sensors) usually adds them.</div>
-        )}
-        {s.temps.length > 0 && (
-          <div className="sys-list sys-temps">
-            {s.temps.slice(0, 8).map((t, i) => (
-              <div key={`${t.chip}-${t.label}-${i}`} className="row">
-                <span className="ellipsis grow" title={t.chip}>{t.label}</span>
-                <span className="mono" style={t.c >= 85 ? { color: "var(--role-red)" } : undefined}>{Math.round(t.c)} °C</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </Tile>
-    ),
-  });
+  const wide = width >= 480 || fullscreen;
+  const selKey = (widget.config as { sel?: string }).sel;
+  const sel = items.find((i) => i.key === selKey) ?? items[0];
+  const bodyH = (fullscreen ? height * 0.92 : height - 46) - 16;
+  const rowH = clampN(Math.floor(bodyH / items.length), 44, 64);
 
-  // Fit the tiles: as many columns as fit at about 280 px each, graphs share what height is left.
-  const cols = clampN(Math.floor((width - 16) / 280), 1, Math.min(4, tiles.length));
-  const rows = Math.ceil(tiles.length / cols);
-  const headH = 22;
-  const textPerTile = 74; // title, subtitle, one line of facts, gaps
-  const extraMax = Math.max(...Array.from({ length: rows }, (_, r) => Math.max(...tiles.slice(r * cols, r * cols + cols).map((t) => t.extra)))) * 24;
-  const avail = (fullscreen ? height * 0.92 : height - 46) - headH;
-  const gh = clampN(Math.floor(avail / rows - textPerTile - extraMax), 36, 320);
-
-  return (
-    <div className="sys scroll" data-sys-cols={cols}>
-      <div className="sys-host caption">
-        <strong className="secondary">{s.host.hostname || "Server"}</strong>
-        <span>Up {fmtUptime(s.host.uptimeS)}</span>
-        <span>{s.host.procs} processes, {s.host.threads} threads</span>
-        {s.host.kernel && <span className="ellipsis">Linux {s.host.kernel}</span>}
-        {error && <span style={{ color: "var(--role-red)" }}>Updates paused: {error}</span>}
-      </div>
-      <div className="sys-grid-tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-        {tiles.map((t, i) => <Render key={`${t.kind}-${i}`} f={t.node} gh={gh} />)}
-      </div>
+  const list = (
+    <div className="sys-list2" role="listbox" aria-label="Server parts">
+      {items.map((it) => (
+        <button key={it.key} type="button" role="option" aria-selected={wide && it.key === sel.key} className={cx("sys-item", wide && it.key === sel.key && "on")}
+          data-sys={it.key.split(":")[0]} style={{ height: rowH }} onClick={() => setConfig({ sel: it.key })}>
+          <span className="sys-spark"><Graph times={times} series={it.series} max={it.max} height={rowH - 16} label={`${it.title}, last 3 minutes`} /></span>
+          <span className="sys-item-text">
+            <span className="sys-title ellipsis">{it.title}</span>
+            <span className="sys-item-val mono ellipsis">{it.value}{it.sub ? <span className="caption"> {it.sub}</span> : null}</span>
+          </span>
+        </button>
+      ))}
     </div>
   );
-}
-
-function Render({ f, gh }: { f: (gh: number) => ReactNode; gh: number }) {
-  return <>{f(gh)}</>;
+  if (!wide) return <div className="sys sys-narrow">{list}</div>;
+  const statsH = Math.ceil(sel.stats.length / 2) * 34 + 8;
+  return (
+    <div className="sys sys-tm">
+      <div className="sys-left scroll">{list}</div>
+      <section className="sys-detail" aria-label={sel.title} data-sys-detail={sel.key}>
+        <div className="sys-head">
+          <span className="sys-title2 ellipsis">{sel.title}</span>
+          <span className="sys-value mono ellipsis">{sel.value}</span>
+        </div>
+        <Graph times={times} series={sel.series} max={sel.max} height={clampN(bodyH - statsH - 30, 60, 600)} label={`${sel.title}, last 3 minutes`} />
+        <dl className="sys-stats">
+          {sel.stats.map(([k, v]) => <div key={k}><dt className="caption ellipsis">{k}</dt><dd className="mono ellipsis" title={v}>{v}</dd></div>)}
+        </dl>
+        {error && <div className="caption" style={{ color: "var(--role-red)" }}>Updates paused: {error}</div>}
+      </section>
+    </div>
+  );
 }

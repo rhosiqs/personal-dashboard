@@ -7,6 +7,7 @@ import { Store } from "./store/store.js";
 import { registerAuth, seedLogin } from "./auth.js";
 import { registerDocRoutes } from "./routes/docs.js";
 import { registerImageRoutes, removeUnusedImages } from "./routes/images.js";
+import { registerLinkInfoRoutes } from "./routes/linkinfo.js";
 import { registerCalendarRoutes, registerTickTickRoutes } from "./routes/integrations.js";
 import { CalendarService } from "./calendar/service.js";
 import { TickTickClient } from "./ticktick/client.js";
@@ -67,6 +68,7 @@ export async function buildApp(cfg: Config, opts: { log?: (line: string) => void
   registerAuth(app, store, cfg);
   registerDocRoutes(app, store, cfg);
   await registerImageRoutes(app, store);
+  await registerLinkInfoRoutes(app, store);
   // Board images no element uses any more are removed a day later (at start-up and daily).
   void removeUnusedImages(store).catch(() => undefined);
   setInterval(() => { void removeUnusedImages(store).catch(() => undefined); }, 24 * 3600_000).unref();

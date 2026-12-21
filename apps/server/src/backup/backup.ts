@@ -39,7 +39,8 @@ export async function buildBackup(store: Store, opts: { secrets?: boolean } = {}
   }
   // Board images used by the layout, as base64.
   const images: Record<string, string> = {};
-  for (const name of new Set((store.get("layout").elements ?? []).map((e) => e.image).filter((x): x is string => !!x))) {
+  const usedImages = [...(store.get("layout").elements ?? []).map((e) => e.image), ...store.get("quicklinks").groups.flatMap((g) => g.links.map((l) => l.icon))];
+  for (const name of new Set(usedImages.filter((x): x is string => !!x))) {
     try { images[name] = (await fs.readFile(path.join(imagesDir(store), name))).toString("base64"); } catch { /* missing file: skip */ }
   }
   const data = {

@@ -104,6 +104,9 @@ class AppStore {
   markDirty(key: string, dirty: boolean) {
     if (dirty === this.dirtyKeys.has(key)) return;
     if (dirty) this.dirtyKeys.add(key); else this.dirtyKeys.delete(key);
+    // The last unsaved piece just saved: the indicator must leave "Saving…" (it stayed there for ever
+    // after a Notebook save, because the save finished before the file was marked clean).
+    if (!dirty && !this.hasPending && this.status.kind === "saving") this.setStatus({ kind: "saved" });
   }
   get hasPending() {
     return Object.keys(this.timers).length > 0 || this.inflight.size > 0 || this.extraBusy > 0 || this.retrying.size > 0 || this.dirtyKeys.size > 0;
