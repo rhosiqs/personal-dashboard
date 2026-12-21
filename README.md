@@ -2,7 +2,7 @@
 
 A single-user, self-hosted dashboard: React frontend and a small Node (Fastify) API in one Docker container, reached over Tailscale. Every piece of data is stored as JSON files on the server under `/data`; the browser stores nothing.
 
-Modules: Clock, Calendar (read-only, secret iCal URLs), Month, Tasks (TickTick, two-way), Quick links, Sticky notes, Project status, Journal, Timer, Stopwatch, Notebook.
+Modules: Clock, Calendar (read-only, secret iCal URLs), Month, Tasks (TickTick, two-way), Quick links, Sticky notes, Project status, Journal, Timer, Stopwatch, Notebook. An MCP endpoint lets AI agents on the tailnet use notes, notebook, journal, tasks, quick links and projects.
 
 - What it does: [`SPEC.md`](SPEC.md). How it looks: [`DESIGN.md`](DESIGN.md).
 
@@ -79,6 +79,16 @@ The `TICKTICK_*`, `ICAL_URLS` and `LOGIN_PASSWORD` variables in `.env.example` a
 ### Backup
 
 Settings → Backup → Export downloads one JSON file with every setting, all data **and all secrets** (calendar URLs, TickTick credentials and token, login hash). Keep it private. Import validates the file, shows a preview, asks for confirmation, writes a safety snapshot to `data/backups/`, then replaces everything. Restore last snapshot undoes an import.
+
+### MCP endpoint (AI agents)
+
+`POST <dashboard URL>/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server (Streamable HTTP, JSON responses, no sessions). It gives an agent 28 tools to read and change sticky notes, Notebook files, Journal entries, TickTick tasks, Quick links and Project status. Both protocol eras are served: `2026-07-28` (no handshake, version in every request) and `2025-03-26` to `2025-11-25` (`initialize` handshake).
+
+- **Turn it on:** Settings → MCP → Create token. The token (`pdmcp_…`) is shown once; only its SHA-256 is stored in `data/secrets.json`. New token replaces it; Turn off deletes it and the endpoint refuses everything.
+- **Connect an agent:** send `Authorization: Bearer <token>`. Claude Code: `claude mcp add --transport http dashboard https://<machine>.<tailnet>.ts.net:<port>/mcp --header "Authorization: Bearer <token>"`. Settings shows this line with your URL and token filled in.
+- **Tailnet only.** The endpoint answers only requests from Tailscale addresses (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) or the server itself. Behind `tailscale serve` (or the Docker gateway) the client is the right-most `X-Forwarded-For` entry, which the proxy adds itself. Requests with `Tailscale-Funnel-Request` (Tailscale Funnel) are refused even with a valid token. This relies on the container port staying on `127.0.0.1` as in `docker-compose.yml`: do not publish `8787` on other interfaces.
+- The dashboard's own password login does not apply to `/mcp`; the token does. Ten wrong tokens in a row lock the endpoint for a minute.
+- Writes go through the same files and revision numbers as the dashboard, so an open dashboard sees an agent's change as "Updated on another device" if both edit the same document at the same moment. Update tools replace a text field as a whole: an agent appends by reading first.
 
 ## TickTick: where the build differs from the spec's assumptions
 
