@@ -4,7 +4,9 @@ import type { FastifyRequest } from "fastify";
 import type { Store } from "../store/store.js";
 
 /**
- * The MCP endpoint answers only tailnet clients (and the server itself), never the public internet.
+ * The MCP endpoint answers only tailnet clients (and loopback, i.e. the server itself when not in Docker), never the public internet.
+ * In Docker a direct call from the host comes from the gateway with no X-Forwarded-For and is refused on purpose: were
+ * the port ever published beyond 127.0.0.1, LAN clients would look the same.
  *
  * The container publishes 127.0.0.1:8787 only, and `tailscale serve` proxies the tailnet port to it, so a request
  * reaches this process either from loopback or from a local proxy (the Docker gateway). For a request through a
