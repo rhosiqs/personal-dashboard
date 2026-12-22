@@ -12,4 +12,4 @@ The server's checkout runs the live dashboard on port 8787, and its `data/` hold
 
 ## Release tags
 
-After deploying a release, create its annotated tag (numbering: `SPEC.md` 5.4) on the merge commit, check that it points at the expected commit, run `git push origin <tag>`, and report the result. The owner has approved this push for every release, so don't ask. The approval covers release tags only, not merges, force-pushes, or other outward actions.
+After deploying a release, create its annotated Semantic Versioning tag `vMAJOR.MINOR.PATCH` on the merge commit (MINOR for new features that keep stored data and backups compatible, PATCH for fixes only, MAJOR when stored data or backups would no longer load in the previous version; the root and workspace package.json versions and `/api/health` match it), check that it points at the expected commit, run `git push origin <tag>`, and report the result. The owner has approved this push for every release, so don't ask. The approval covers release tags only, not merges, force-pushes, or other outward actions.

@@ -4,7 +4,7 @@ A single-user, self-hosted dashboard: React frontend and a small Node (Fastify) 
 
 Modules: Clock, Calendar (read-only, secret iCal URLs), Month, Tasks (TickTick, two-way), Quick links, Sticky notes, Project status, Journal, Timer, Stopwatch, Notebook. An MCP endpoint lets AI agents on the tailnet use notes, notebook, journal, tasks, quick links and projects.
 
-- What it does: [`SPEC.md`](SPEC.md). How it looks: [`DESIGN.md`](DESIGN.md).
+- How it looks: [`DESIGN.md`](DESIGN.md).
 
 ## Run it on the server
 

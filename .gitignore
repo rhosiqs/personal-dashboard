@@ -7,3 +7,8 @@ coverage/
 test-results/
 playwright-report/
 .tmp-*/
+.env.*
+!.env.example
+secrets.json
+dashboard-backup-*.json
+pre-import-*.json
