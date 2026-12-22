@@ -94,6 +94,8 @@ test("Focus: week, month and year curves, distribution, heatmap and sessions fro
   // With a text size other than 100 % (CSS zoom on the widget body) the readout still names the hour under the pointer.
   for (const zoom of ["1.5", "0.8"]) {
     await w.locator(".w-body").evaluate((el, z) => { (el as HTMLElement).style.zoom = z; }, zoom);
+    // The chart is drawn again to fit the zoomed body a moment later: measure it after that, not before.
+    await expect.poll(async () => Math.abs((await heat.boundingBox())!.width - hb.width)).toBeLessThan(40);
     const zb = (await heat.boundingBox())!;
     const zcw = (zb.width - 30 * Number(zoom)) / 24;
     await page.mouse.move(zb.x + 30 * Number(zoom) + 14 * zcw + zcw / 2, zb.y + 4 * Number(zoom) + 2);

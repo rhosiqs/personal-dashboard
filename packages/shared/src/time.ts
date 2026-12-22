@@ -1,13 +1,23 @@
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** One formatter per locale and zone, kept: building one costs far more than using it, and calendars need thousands of dates. */
+function formatter(locale: "en-CA" | "en-US", options: Intl.DateTimeFormatOptions & { timeZone: string }) {
+  const key = `${locale} ${options.timeZone}`;
+  let f = formatters.get(key);
+  if (!f) { f = new Intl.DateTimeFormat(locale, options); formatters.set(key, f); }
+  return f;
+}
+
 /** YYYY-MM-DD of an instant in an IANA zone. */
 export function dateKeyInZone(d: Date, timeZone: string): string {
-  const p = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d);
+  const p = formatter("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d);
   const get = (t: string) => p.find((x) => x.type === t)!.value;
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
 /** Wall-clock parts of an instant in an IANA zone. */
 export function partsInZone(d: Date, timeZone: string) {
-  const p = new Intl.DateTimeFormat("en-US", {
+  const p = formatter("en-US", {
     timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", weekday: "short",
   }).formatToParts(d);

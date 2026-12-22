@@ -126,7 +126,17 @@ export async function buildApp(cfg: Config, opts: { log?: (line: string) => void
   // Built frontend.
   const webDir = cfg.webDir ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../web/dist");
   if (fs.existsSync(path.join(webDir, "index.html"))) {
-    await app.register(fastifyStatic, { root: webDir, wildcard: false, index: ["index.html"] });
+    await app.register(fastifyStatic, {
+      root: webDir, wildcard: false, index: ["index.html"],
+      // The build writes .br and .gz copies; browsers that accept them get those.
+      preCompressed: true, globIgnore: ["**/*.br", "**/*.gz"],
+      // Files under assets/ have a content hash in their name, so they never change; the rest is checked on every load.
+      cacheControl: false,
+      setHeaders: (res, file) => {
+        res.setHeader("cache-control", path.relative(webDir, file).startsWith(`assets${path.sep}`) ? "public, max-age=31536000, immutable" : "public, max-age=0");
+        res.setHeader("vary", "accept-encoding");
+      },
+    });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith("/api/") || req.method !== "GET") return reply.code(404).send({ error: "Not found" });
       return reply.type("text/html").sendFile("index.html");

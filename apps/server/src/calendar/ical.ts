@@ -26,8 +26,16 @@ export function feedColor(text: string): string | undefined {
   return undefined;
 }
 
+const zoneOk = new Map<string, boolean>();
+
+/** Whether the runtime knows this zone name; remembered, as it is asked for every event. */
 function isValidZone(tz: string) {
-  try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch { return false; }
+  let ok = zoneOk.get(tz);
+  if (ok === undefined) {
+    try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); ok = true; } catch { ok = false; }
+    zoneOk.set(tz, ok);
+  }
+  return ok;
 }
 
 /** Parse an iCalendar text; registers its VTIMEZONEs and links RECURRENCE-ID overrides to their series. */
