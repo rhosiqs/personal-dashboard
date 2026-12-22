@@ -18,7 +18,7 @@ export type Config = {
   fetchImpl?: typeof fetch;
 };
 
-export const APP_VERSION = "1.10.0";
+export const APP_VERSION = "1.11.0";
 
 export function loadConfig(env = process.env): Config {
   const publicUrl = (env.PUBLIC_URL ?? "http://127.0.0.1:8787").replace(/\/$/, "");

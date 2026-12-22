@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { SystemSample, SystemStats } from "@pd/shared";
 import { useWidget } from "../canvas/context";
 import { get } from "../lib/api";
-import { clampN, cx } from "../lib/util";
+import { clampN } from "../lib/util";
 
 /** History window drawn in every graph: the last minute, sampled about once a second. */
 const WINDOW_MS = 60_000;
@@ -160,13 +160,12 @@ type Item = {
 const NET_FLOOR = 125_000;
 
 /**
- * Server status in the style of Windows 11 Task Manager's Performance page (2026-12-21) under a live
- * strip (v1.10.0): the strip shows the last minute of every part in one small chart; wide widgets keep
- * the list of parts with the selected one large on the right. Narrow widgets show the strip and the
- * parts the strip does not already cover as plain text rows, without their own graphs.
+ * Server status. Wide widgets (v1.11.0) show every part at once like Windows Resource Monitor: one
+ * cell per part with its own one-minute graph, current value and key numbers. Narrow widgets show the
+ * live strip (v1.10.0), all parts in one small chart, plus plain text rows for what it leaves out.
  */
 export function ServerStatus() {
-  const { widget, width, height, fullscreen, setConfig } = useWidget();
+  const { width, height, fullscreen } = useWidget();
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const { samples, error } = useSystemStats(el);
   const s = samples[samples.length - 1];
@@ -259,7 +258,6 @@ export function ServerStatus() {
 
   const wide = width >= 480 || fullscreen;
   const bodyH = (fullscreen ? height * 0.92 : height - 46) - 16;
-  const pick = (key: string) => setConfig({ sel: key });
 
   if (!wide) {
     // Rows only for what the strip leaves out: other disks and links, and fans. CPU and memory are in the legend.
@@ -288,43 +286,41 @@ export function ServerStatus() {
     );
   }
 
-  const selKey = (widget.config as { sel?: string }).sel;
-  const sel = items.find((i) => i.key === selKey) ?? items[0];
-  const stripH = clampN(Math.round(bodyH * 0.12), 32, 72);
-  const legendH = 18;
-  const restH = bodyH - stripH - legendH - 8;
-  const rowH = clampN(Math.floor(restH / items.length), 44, 64);
-  const statsH = Math.ceil(sel.stats.length / 2) * 34 + 8;
+  // Resource Monitor style (v1.11.0): every part at once, each with its own graph and key numbers.
+  // The column count gives the cells the widest graphs that still fit the widget's height.
+  const GAP = 10, W = width - 24, H = bodyH;
+  let cols = 1, best = -1;
+  for (let c = 1; c <= items.length; c++) {
+    const rows = Math.ceil(items.length / c);
+    const cw = (W - (c - 1) * GAP) / c, ch = (H - (rows - 1) * GAP) / rows;
+    if (c > 1 && cw < 220) break;
+    const score = Math.min(cw, ch * 2.6);
+    if (score > best) { best = score; cols = c; }
+  }
+  const rows = Math.ceil(items.length / cols);
+  const cellH = Math.max(96, Math.floor((H - (rows - 1) * GAP) / rows));
+  const statLines = cellH >= 170 ? 2 : cellH >= 120 ? 1 : 0;
+  const graphH = cellH - 24 - 4 - statLines * 16 - (statLines ? 4 : 0);
   return (
-    <div ref={setEl} className="sys sys-wide">
-      <LiveStrip times={times} lines={lines} height={stripH} onPick={pick} />
-      <div className="sys-tm">
-        <div className="sys-left scroll">
-          <div className="sys-list2" role="listbox" aria-label="Server parts">
-            {items.map((it) => (
-              <button key={it.key} type="button" role="option" aria-selected={it.key === sel.key} className={cx("sys-item", it.key === sel.key && "on")}
-                data-sys={it.key.split(":")[0]} style={{ height: rowH }} onClick={() => pick(it.key)}>
-                <span className="sys-spark"><Graph times={times} series={it.series} max={it.max} height={rowH - 16} label={`${it.title}, last minute`} /></span>
-                <span className="sys-item-text">
-                  <span className="sys-title ellipsis">{it.title}</span>
-                  <span className="sys-item-val mono ellipsis">{it.value}{it.sub ? <span className="caption"> {it.sub}</span> : null}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-        <section className="sys-detail" aria-label={sel.title} data-sys-detail={sel.key}>
-          <div className="sys-head">
-            <span className="sys-title2 ellipsis">{sel.title}</span>
-            <span className="sys-value mono ellipsis">{sel.value}</span>
-          </div>
-          <Graph times={times} series={sel.series} max={sel.max} height={clampN(restH - statsH - 30, 60, 600)} label={`${sel.title}, last minute`} />
-          <dl className="sys-stats">
-            {sel.stats.map(([k, v]) => <div key={k}><dt className="caption ellipsis">{k}</dt><dd className="mono ellipsis" title={v}>{v}</dd></div>)}
-          </dl>
-          {error && <div className="caption" style={{ color: "var(--role-red)" }}>Updates paused: {error}</div>}
-        </section>
+    <div ref={setEl} className="sys sys-all scroll" data-cols={cols}>
+      <div className="sys-cells" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: GAP }}>
+        {items.map((it) => (
+          <section key={it.key} className="sys-cell" data-sys={it.key.split(":")[0]} data-sys-cell={it.key} aria-label={it.title} style={{ height: cellH }}>
+            <div className="sys-head">
+              <i className="sys-swatch" style={{ background: it.color }} />
+              <span className="sys-title ellipsis">{it.title}</span>
+              <span className="sys-cell-val mono ellipsis">{it.value}{it.sub ? <span className="caption"> {it.sub}</span> : null}</span>
+            </div>
+            <Graph times={times} series={it.series} max={it.max} height={graphH} label={`${it.title}, last minute`} />
+            {statLines > 0 && (
+              <dl className="sys-cell-stats" style={{ maxHeight: statLines * 16 }}>
+                {it.stats.filter(([, v]) => v !== it.value).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="mono" title={v}>{v}</dd></div>)}
+              </dl>
+            )}
+          </section>
+        ))}
       </div>
+      {error && <div className="caption" style={{ color: "var(--role-red)" }}>Updates paused: {error}</div>}
     </div>
   );
 }

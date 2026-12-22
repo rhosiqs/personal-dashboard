@@ -7,38 +7,33 @@ async function addWidget(page: Page, name: string) {
   await page.getByRole("button", { name: /Edit layout/ }).click();
 }
 
-test("Server status: added from the menu, shows live CPU, memory, disk, network and fan tiles", async ({ page }) => {
+test("Server status: added from the menu, shows every part at once with its own live graph", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/");
   await addWidget(page, "Server status");
   const w = page.locator('[data-wid^="server-"]');
   await w.scrollIntoViewIfNeeded();
   // The first reading needs two samples (rates), about 2 s.
-  // Task Manager style (v1.8.0): a list of parts on the left, the selected one large on the right.
-  await expect(w.locator('[data-sys="cpu"] .sys-item-val')).toHaveText(/^\d+%/, { timeout: 10_000 });
-  await expect(w.locator('[data-sys-detail="cpu"] .sys-value')).toHaveText(/^\d+%$/);
-  await expect(w.locator('[data-sys="mem"] .sys-item-val')).toContainText("/");
+  // Resource Monitor style (v1.11.0): every part at once, each with its own graph; nothing to click through.
+  await expect(w.locator('[data-sys-cell="cpu"] .sys-cell-val')).toHaveText(/^\d+%/, { timeout: 10_000 });
+  await expect(w.locator('[data-sys-cell="mem"] .sys-cell-val')).toContainText("/");
+  const cells = w.locator("[data-sys-cell]");
+  const n = await cells.count();
+  expect(n).toBeGreaterThanOrEqual(3); // CPU, memory and at least one disk
   expect(await w.locator('[data-sys="disk"]').count()).toBeGreaterThan(0);
-  await w.locator('[data-sys="mem"]').click();
-  await expect(w.locator('[data-sys-detail="mem"]')).toBeVisible();
-  await w.locator('[data-sys="cpu"]').click();
-  // Graphs fill in over time and nothing sticks out sideways.
-  await page.waitForTimeout(4500);
+  expect(await w.locator("[data-sys-strip]").count()).toBe(0); // no strip repeating the cells
+  // Graphs fill in over time; every cell is fully inside the widget, with no scrolling needed.
+  await page.waitForTimeout(3000);
   const r = await w.evaluate((el) => {
-    const b = el.getBoundingClientRect();
-    const out = [...el.querySelectorAll(".sys-item, .sys-graph, .sys-stats dd")].filter((t) => t.getBoundingClientRect().right > b.right + 1).length;
-    return { out, points: el.querySelector('[data-sys-detail="cpu"] polyline')?.getAttribute("points")?.split(" ").length ?? 0 };
+    const b = el.querySelector(".w-body")!.getBoundingClientRect();
+    const cs = [...el.querySelectorAll("[data-sys-cell]")];
+    return {
+      outside: cs.filter((c) => { const r = c.getBoundingClientRect(); return r.right > b.right + 1 || r.bottom > b.bottom + 1 || r.left < b.left - 1; }).length,
+      graphs: cs.filter((c) => (c.querySelector("polyline")?.getAttribute("points")?.split(" ").length ?? 0) >= 2).length,
+    };
   });
-  expect(r.out).toBe(0);
-  expect(r.points).toBeGreaterThanOrEqual(2);
-  // The live strip (v1.10.0): CPU, memory, disk and network over the last minute, values as the legend.
-  const strip = w.locator("[data-sys-strip]");
-  await expect(strip.locator('[data-strip="cpu"]')).toContainText(/CPU\s*\d+%/);
-  await expect(strip.locator('[data-strip="mem"]')).toContainText(/Mem\s*\d+%/);
-  await expect(strip.locator('[data-strip="disk"]')).toBeVisible();
-  expect(await strip.locator("polyline").count()).toBeGreaterThanOrEqual(3);
-  await strip.locator('[data-strip="mem"]').click(); // the legend picks the part shown large
-  await expect(w.locator('[data-sys-detail="mem"]')).toBeVisible();
+  expect(r.outside).toBe(0);
+  expect(r.graphs).toBe(n);
 
   // Off screen it stops polling.
   let polls = 0;

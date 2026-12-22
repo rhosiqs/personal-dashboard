@@ -276,22 +276,7 @@
    page, never an endless board. Touch screens keep native scrolling. */
 @media (pointer: fine) { .notes-board.scroll:not(.stacked) { overflow: hidden; } }
 .proj-edit { flex: none; }
-/* Server status, Task Manager style (v1.6.0): list on the left, the selected part large on the right. */
-.sys-tm { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 12px; height: 100%; padding: 4px 12px 12px; min-height: 0; }
 .sys-narrow { padding: 4px 12px 12px; height: 100%; overflow: hidden; }
-.sys-left { min-height: 0; }
-.sys-list2 { display: grid; gap: 4px; }
-.sys-item { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; cursor: pointer; min-width: 0; }
-.sys-item:hover { background: var(--raised); }
-.sys-item.on { background: var(--raised); box-shadow: inset 3px 0 0 var(--amber); }
-.sys-spark .sys-graph { border-radius: 3px; }
-.sys-item-text { display: grid; min-width: 0; line-height: 16px; }
-.sys-item-val { font-size: 12px; color: var(--text-secondary); }
-.sys-detail { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
-.sys-title2 { font: 600 18px/24px var(--font-sans); flex: 1; min-width: 0; }
-.sys-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin: 0; }
-.sys-stats > div { min-width: 0; }
-.sys-stats dd { margin: 0; font-size: 14px; font-weight: 600; }
 .nb-split { width: 6px; flex: none; cursor: col-resize; background: linear-gradient(to right, transparent 2px, var(--line) 2px, var(--line) 3px, transparent 3px); touch-action: none; }
 .nb-split:hover, .nb-split:focus-visible { background: linear-gradient(to right, transparent 1px, var(--amber) 1px, var(--amber) 4px, transparent 4px); outline: none; }
 .tg-ev.tall { flex-direction: column; }
@@ -326,8 +311,6 @@
 .focus-kind { font: 600 10px/16px var(--font-sans); padding: 0 6px; border-radius: 8px; background: var(--raised); color: var(--text-secondary); }
 .focus-kind.pomodoro { color: var(--role-teal); }
 /* Server status live strip (v1.10.0): the last minute of every part as thin lines, values as the legend. */
-.sys-wide { padding: 4px 12px 12px; gap: 8px; min-height: 0; }
-.sys-wide > .sys-tm { padding: 0; flex: 1; height: auto; }
 .sys-strip { display: grid; gap: 2px; flex: none; min-width: 0; }
 .sys-legend { display: flex; flex-wrap: wrap; gap: 0 12px; min-width: 0; line-height: 18px; font-size: 11px; }
 .sys-lg { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; white-space: nowrap; }
@@ -342,3 +325,14 @@ button.sys-lg:hover .sys-lg-k { color: var(--text); }
 .sys-row > :first-child { color: var(--text-secondary); min-width: 0; }
 .sys-row-v { flex: none; max-width: 70%; }
 .sys-row:first-child { border-top: 0; }
+/* Server status, Resource Monitor style (v1.11.0): every part at once in a grid of cells. */
+.sys-all { padding: 4px 12px 12px; display: block; }
+.sys-cells { display: grid; align-content: start; }
+.sys-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }
+.sys-cell .sys-head { height: 24px; flex: none; }
+.sys-cell-val { font-size: 13px; font-weight: 600; flex: none; max-width: 65%; }
+.sys-cell-val .caption { font-weight: 400; }
+.sys-cell-stats { display: flex; flex-wrap: wrap; gap: 0 12px; margin: 0; overflow: hidden; font-size: 11px; line-height: 16px; flex: none; }
+.sys-cell-stats > div { display: flex; gap: 4px; min-width: 0; max-width: 100%; }
+.sys-cell-stats dt { color: var(--text-muted); white-space: nowrap; }
+.sys-cell-stats dd { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
