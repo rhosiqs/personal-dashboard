@@ -68,7 +68,7 @@ Do not use `tailscale funnel`. To stop publishing: `tailscale serve --https=443 
 
 Update: `git pull && docker compose up -d --build`. The data in `./data` is untouched. Health: `curl http://127.0.0.1:8787/api/health`.
 
-The Server status widget reads the host through three read-only mounts in `docker-compose.yml` (`/proc`, `/sys`, `/`). Fan speeds appear only if the motherboard's sensor driver is loaded on the host (`sudo sensors-detect` from `lm-sensors`, then check `ls /sys/class/hwmon/*/fan*_input`).
+The Server status widget reads the host through three read-only mounts in `docker-compose.yml` (`/proc`, `/sys`, `/`). Fan speeds appear only if the motherboard's sensor driver is loaded on the host (`sudo sensors-detect` from `lm-sensors`, then check `ls /sys/class/hwmon/*/fan*_input`). Its live strip shows the last minute, sampled once a second and kept only in memory; polling stops while the widget is off screen. A GPU line appears only where the driver publishes its load in sysfs (`/sys/class/drm/card*/device/gpu_busy_percent`, AMD); Intel and NVIDIA GPUs do not, so they are not shown.
 
 ### After a reboot
 

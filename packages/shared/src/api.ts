@@ -86,6 +86,8 @@ export type SystemSample = {
   /** Mounted volumes whose disk could not be found. */
   volumes: SystemVolume[];
   net: { name: string; rxBps: number; txBps: number; rxTotal: number; txTotal: number; speedMbps: number | null }[];
+  /** GPU load, only on hosts whose GPU driver publishes it in sysfs (amdgpu); absent otherwise. */
+  gpu?: { name: string; busyPct: number }[];
   fans: { chip: string; label: string; rpm: number }[];
   temps: { chip: string; label: string; c: number }[];
 };

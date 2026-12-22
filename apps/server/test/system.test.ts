@@ -136,13 +136,46 @@ describe("Server status: host statistics", () => {
     expect(samples()).toHaveLength(0);
   });
 
+  it("reads GPU load where sysfs has it, and re-reads slow parts (sensors, volumes) only every few seconds", async () => {
+    const h = await fakeHost();
+    const w = async (p: string, v: string) => { await fs.mkdir(path.dirname(p), { recursive: true }); await fs.writeFile(p, v); };
+    await w(`${h.sys}/class/drm/card0/device/gpu_busy_percent`, "37\n");
+    await fs.mkdir(`${h.sys}/class/drm/card1/device`, { recursive: true }); // an Intel card: no busy file, left out
+    const m = new SystemMonitor({ proc: h.proc, sys: h.sys, root: h.root }, 1000, 10);
+    const t0 = Date.now();
+    (m as unknown as { lastAsked: number }).lastAsked = t0;
+    await h.counters(1); await m.tick(t0);
+    await h.counters(2); await m.tick(t0 + 1000);
+    await w(`${h.sys}/class/drm/card0/device/gpu_busy_percent`, "80\n");
+    await w(`${h.sys}/class/hwmon/hwmon2/fan1_input`, "2000\n");
+    await h.counters(3); await m.tick(t0 + 2000);
+    const s = (m as unknown as { samples: import("@pd/shared").SystemSample[] }).samples;
+    expect(s.map((x) => x.gpu)).toEqual([[{ name: "GPU", busyPct: 37 }], [{ name: "GPU", busyPct: 80 }]]);
+    expect(s[1].fans[0].rpm).toBe(1234); // cached: under 5 s since the last slow read
+    expect(s[1].cpu.pct).toBe(25);
+    await h.counters(4); await m.tick(t0 + 7000);
+    expect(s[2].fans[0].rpm).toBe(2000);
+    m.stop();
+  });
+
+  it("leaves gpu out when no GPU publishes its load", async () => {
+    const h = await fakeHost();
+    const m = new SystemMonitor({ proc: h.proc, sys: h.sys, root: h.root }, 1000, 10);
+    const t0 = Date.now();
+    (m as unknown as { lastAsked: number }).lastAsked = t0;
+    await h.counters(1); await m.tick(t0);
+    await h.counters(2); await m.tick(t0 + 1000);
+    expect((m as unknown as { samples: import("@pd/shared").SystemSample[] }).samples[0].gpu).toBeUndefined();
+    m.stop();
+  });
+
   it("GET /api/system answers with samples newer than ?since and does not log each poll", async () => {
     const h = await fakeHost();
     await h.counters(1);
     const { app, system, logs } = await makeApp({ hostPaths: { proc: h.proc, sys: h.sys, root: h.root } });
     const first = await app.inject({ url: "/api/system" });
     expect(first.statusCode).toBe(200);
-    expect(first.json()).toMatchObject({ intervalMs: 2000, samples: [] }); // baseline only
+    expect(first.json()).toMatchObject({ intervalMs: 1000, samples: [] }); // baseline only
     await h.counters(2);
     await system.tick(Date.now() + 2000);
     const j = (await app.inject({ url: "/api/system?since=0" })).json();

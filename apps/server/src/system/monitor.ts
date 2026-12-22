@@ -21,6 +21,8 @@ const num = (s: string) => { const t = s.trim(); if (!t) return null; const n = 
 
 type Counters = {
   t: number;
+  /** GPU busy % per readable card (amdgpu's gpu_busy_percent). */
+  gpu: { name: string; busyPct: number }[];
   cpu: number[][]; // [total, idle] per line; index 0 = all CPUs
   disk: Map<string, { r: number; w: number; busy: number }>;
   net: Map<string, { rx: number; tx: number }>;
@@ -32,8 +34,20 @@ const SKIP_MOUNT = /^\/(snap|var\/lib\/docker|var\/lib\/containers|run|proc|sys|
 const SKIP_DISK = /^(loop|ram|zram|sr|fd)\d*/;
 const SKIP_NET = /^(lo|docker\d*|veth|br-|virbr|vnet|cni|flannel|kube)/;
 
+/** Parts of a sample that change slowly or cost more to read; refreshed every SLOW_MS, reused in between. */
+type Slow = Pick<SystemSample, "host" | "fans" | "temps" | "volumes"> & {
+  mhz: number | null; tempC: number | null;
+  volumesByDisk: Map<string, SystemVolume[]>;
+  diskInfo: Map<string, { model: string; size: number }>;
+  diskNames: string[];
+  netInfo: Map<string, { up: boolean; speedMbps: number | null }>;
+};
+const SLOW_MS = 5000;
+
 export class SystemMonitor {
   private prev: Counters | null = null;
+  private slow: { t: number; v: Slow } | null = null;
+  private gpuCards: string[] | null = null;
   private samples: SystemSample[] = [];
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastAsked = 0;
@@ -42,10 +56,11 @@ export class SystemMonitor {
 
   constructor(
     private paths: HostPaths,
-    readonly intervalMs = 2000,
-    private keep = 90,
-    /** Stop sampling after this long without a request; sampling restarts on the next one. */
-    private idleMs = 10 * 60_000,
+    readonly intervalMs = 1000,
+    /** Samples kept: a little over the one-minute window the widget draws. */
+    private keep = 65,
+    /** Stop sampling (and drop the history) this long after the last request; the next request restarts it. */
+    private idleMs = 60_000,
   ) {}
 
   /** Samples newer than `since` (ms). Starts sampling on first use. */
@@ -67,7 +82,7 @@ export class SystemMonitor {
   /** Read once and append a sample (when a previous reading exists). Exposed for tests. */
   async tick(now = Date.now()) {
     if (this.busy) return;
-    if (now - this.lastAsked > this.idleMs) { this.stop(); this.prev = null; this.samples = []; return; }
+    if (now - this.lastAsked > this.idleMs) { this.stop(); this.prev = null; this.samples = []; this.slow = null; return; }
     this.busy = true;
     try {
       const cur = await this.counters(now);
@@ -102,7 +117,26 @@ export class SystemMonitor {
       const f = m[2].trim().split(/\s+/).map(Number);
       net.set(m[1], { rx: f[0], tx: f[8] });
     }
-    return { t, cpu, disk, net };
+    return { t, cpu, disk, net, gpu: await this.gpu() };
+  }
+
+  /**
+   * GPU load, only where the kernel exposes it as a plain sysfs file (amdgpu's gpu_busy_percent).
+   * Intel i915/xe and NVIDIA publish no utilisation file without extra privileges, so they are left out.
+   */
+  private async gpu() {
+    const drm = `${this.paths.sys}/class/drm`;
+    if (!this.gpuCards) {
+      const cards = (await ls(drm)).filter((c) => /^card\d+$/.test(c)).sort(natural);
+      this.gpuCards = [];
+      for (const c of cards) if (num(await read(`${drm}/${c}/device/gpu_busy_percent`)) !== null) this.gpuCards.push(c);
+    }
+    const out: Counters["gpu"] = [];
+    for (const c of this.gpuCards) {
+      const v = num(await read(`${drm}/${c}/device/gpu_busy_percent`));
+      if (v !== null) out.push({ name: this.gpuCards.length > 1 ? `GPU ${c.slice(4)}` : "GPU", busyPct: round1(clamp(v, 0, 100)) });
+    }
+    return out;
   }
 
   /** The host's network namespace is PID 1's; fall back to our own. */
@@ -134,9 +168,7 @@ export class SystemMonitor {
       return tot > 0 ? round1(clamp(100 * (1 - idle / tot), 0, 100)) : 0;
     };
     const info = await this.info();
-    const cpuinfo = await read(`${proc}/cpuinfo`);
-    const mhzs = [...cpuinfo.matchAll(/^cpu MHz\s*:\s*([\d.]+)/gm)].map((m) => Number(m[1]));
-    const sensors = await this.sensors();
+    const slow = await this.slowParts(b);
 
     const mi = Object.fromEntries((await read(`${proc}/meminfo`)).split("\n").map((l) => {
       const m = /^(\w+(?:\(\w+\))?):\s+(\d+)/.exec(l);
@@ -145,61 +177,91 @@ export class SystemMonitor {
     const total = mi.MemTotal ?? 0;
     const available = mi.MemAvailable ?? (mi.MemFree ?? 0) + (mi.Cached ?? 0) + (mi.Buffers ?? 0);
 
-    const load = (await read(`${proc}/loadavg`)).trim().split(/\s+/);
-    const [running, threadsTotal] = (load[3] ?? "0/0").split("/").map(Number);
-    const uptimeS = Math.round(num((await read(`${proc}/uptime`)).split(/\s+/)[0] ?? "") ?? 0);
-    const procs = (await ls(proc)).filter((d) => /^\d+$/.test(d)).length;
+    const disks: SystemSample["disks"] = slow.diskNames.filter((n) => b.disk.has(n)).map((name) => {
+      const y = b.disk.get(name)!, x = a.disk.get(name);
+      return {
+        name, ...(slow.diskInfo.get(name) ?? { model: "", size: 0 }),
+        readBps: x ? Math.max(0, Math.round((y.r - x.r) / dt)) : 0,
+        writeBps: x ? Math.max(0, Math.round((y.w - x.w) / dt)) : 0,
+        busyPct: x ? round1(clamp((y.busy - x.busy) / (dt * 10), 0, 100)) : 0,
+        volumes: slow.volumesByDisk.get(name) ?? [],
+      };
+    });
 
-    const { disks, volumes } = await this.disks(a, b, dt);
+    const net: SystemSample["net"] = [];
+    for (const [name, y] of b.net) {
+      const ni = slow.netInfo.get(name);
+      if (!ni?.up) continue;
+      const x = a.net.get(name);
+      net.push({
+        name,
+        rxBps: x ? Math.max(0, Math.round((y.rx - x.rx) / dt)) : 0,
+        txBps: x ? Math.max(0, Math.round((y.tx - x.tx) / dt)) : 0,
+        rxTotal: y.rx, txTotal: y.tx, speedMbps: ni.speedMbps,
+      });
+    }
+    // Busiest-by-total first so the main link leads.
+    net.sort((p, q) => q.rxTotal + q.txTotal - (p.rxTotal + p.txTotal));
+
     return {
       t: b.t,
-      host: {
-        hostname: info.hostname, kernel: info.kernel, uptimeS,
-        load: [Number(load[0]) || 0, Number(load[1]) || 0, Number(load[2]) || 0],
-        procs, threads: Number.isFinite(threadsTotal) ? threadsTotal : running || 0,
-      },
+      host: slow.host,
       cpu: {
         model: info.model, cores: info.cores, threads: info.threads || Math.max(0, b.cpu.length - 1),
         pct: pct(0), perCore: b.cpu.slice(1).map((_, i) => pct(i + 1)),
-        mhz: mhzs.length ? Math.round(mhzs.reduce((x, y) => x + y, 0) / mhzs.length) : await this.cpufreq(),
-        tempC: sensors.cpuTemp,
+        mhz: slow.mhz, tempC: slow.tempC,
       },
       mem: {
         total, available, used: Math.max(0, total - available), cached: (mi.Cached ?? 0) + (mi.SReclaimable ?? 0) + (mi.Buffers ?? 0),
         swapTotal: mi.SwapTotal ?? 0, swapUsed: Math.max(0, (mi.SwapTotal ?? 0) - (mi.SwapFree ?? 0)),
       },
-      disks, volumes,
-      net: await this.net(a, b, dt),
-      fans: sensors.fans,
-      temps: sensors.temps,
+      disks, volumes: slow.volumes, net,
+      ...(b.gpu.length ? { gpu: b.gpu } : {}),
+      fans: slow.fans,
+      temps: slow.temps,
     };
+  }
+
+  /** Clock speed, sensors, uptime, volumes, disk models and link states: read at most every SLOW_MS. */
+  private async slowParts(b: Counters): Promise<Slow> {
+    if (this.slow && b.t - this.slow.t < SLOW_MS && b.t >= this.slow.t) return this.slow.v;
+    const { proc, sys } = this.paths;
+    const cpuinfo = await read(`${proc}/cpuinfo`);
+    const mhzs = [...cpuinfo.matchAll(/^cpu MHz\s*:\s*([\d.]+)/gm)].map((m) => Number(m[1]));
+    const sensors = await this.sensors();
+    const load = (await read(`${proc}/loadavg`)).trim().split(/\s+/);
+    const [running, threadsTotal] = (load[3] ?? "0/0").split("/").map(Number);
+    const uptimeS = Math.round(num((await read(`${proc}/uptime`)).split(/\s+/)[0] ?? "") ?? 0);
+    const procs = (await ls(proc)).filter((d) => /^\d+$/.test(d)).length;
+    const info = await this.info();
+
+    const netInfo = new Map<string, { up: boolean; speedMbps: number | null }>();
+    for (const name of b.net.keys()) {
+      if (SKIP_NET.test(name)) { netInfo.set(name, { up: false, speedMbps: null }); continue; }
+      const base = `${sys}/class/net/${name}`;
+      const speed = num(await read(`${base}/speed`));
+      netInfo.set(name, { up: (await read(`${base}/operstate`)).trim() !== "down", speedMbps: speed && speed > 0 ? speed : null });
+    }
+
+    const v: Slow = {
+      host: {
+        hostname: info.hostname, kernel: info.kernel, uptimeS,
+        load: [Number(load[0]) || 0, Number(load[1]) || 0, Number(load[2]) || 0],
+        procs, threads: Number.isFinite(threadsTotal) ? threadsTotal : running || 0,
+      },
+      mhz: mhzs.length ? Math.round(mhzs.reduce((x, y) => x + y, 0) / mhzs.length) : await this.cpufreq(),
+      tempC: sensors.cpuTemp, fans: sensors.fans, temps: sensors.temps,
+      netInfo,
+      ...(await this.volumes(b)),
+    };
+    this.slow = { t: b.t, v };
+    return v;
   }
 
   private async cpufreq() {
     const v = await read(`${this.paths.sys}/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq`);
     const n = num(v);
     return n ? Math.round(n / 1000) : null;
-  }
-
-  private async net(a: Counters, b: Counters, dt: number) {
-    const out: SystemSample["net"] = [];
-    for (const [name, y] of b.net) {
-      if (SKIP_NET.test(name)) continue;
-      const base = `${this.paths.sys}/class/net/${name}`;
-      const state = (await read(`${base}/operstate`)).trim();
-      if (state === "down") continue;
-      const x = a.net.get(name);
-      const speed = num(await read(`${base}/speed`));
-      out.push({
-        name,
-        rxBps: x ? Math.max(0, Math.round((y.rx - x.rx) / dt)) : 0,
-        txBps: x ? Math.max(0, Math.round((y.tx - x.tx) / dt)) : 0,
-        rxTotal: y.rx, txTotal: y.tx,
-        speedMbps: speed && speed > 0 ? speed : null,
-      });
-    }
-    // Busiest-by-total first so the main link leads.
-    return out.sort((p, q) => q.rxTotal + q.txTotal - (p.rxTotal + p.txTotal));
   }
 
   /** The whole disk a block device (partition, LVM/RAID volume) lives on, via sysfs. */
@@ -220,7 +282,8 @@ export class SystemMonitor {
     return disk;
   }
 
-  private async disks(a: Counters, b: Counters, dt: number) {
+  /** Mounted volumes grouped by whole disk, and which whole disks to show with their model and size. */
+  private async volumes(b: Counters) {
     const { proc, sys, root } = this.paths;
     // Mounts of the host (PID 1) when we can see them, else our own.
     const mountinfo = (await read(`${proc}/1/mountinfo`)) || (await read(`${proc}/self/mountinfo`));
@@ -238,7 +301,7 @@ export class SystemMonitor {
       if (!have || mount.length < have.mount.length) seen.set(key, { mount, fs: fstype, dev: source.replace(/^\/dev\//, "") });
     }
 
-    const byDisk = new Map<string, SystemVolume[]>();
+    const volumesByDisk = new Map<string, SystemVolume[]>();
     const loose: SystemVolume[] = [];
     for (const v of [...seen.values()].sort((p, q) => p.mount.localeCompare(q.mount))) {
       let st;
@@ -248,31 +311,25 @@ export class SystemMonitor {
       const vol: SystemVolume = { mount: v.mount, fs: v.fs, total: totalB, avail: st.bavail * st.bsize, used: (st.blocks - st.bfree) * st.bsize };
       const devName = v.dev.startsWith("mapper/") ? await this.dmName(v.dev.slice(7)) : v.dev;
       const disk = devName ? await this.diskOf(devName) : null;
-      if (disk) byDisk.set(disk, [...(byDisk.get(disk) ?? []), vol]); else loose.push(vol);
+      if (disk) volumesByDisk.set(disk, [...(volumesByDisk.get(disk) ?? []), vol]); else loose.push(vol);
     }
 
     // Whole disks: listed in /sys/block (diskstats also lists partitions).
     const sysBlock = await ls(`${sys}/block`);
     const names = (sysBlock.length ? sysBlock : [...b.disk.keys()].filter((n) => /^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|nvme\d+n\d+|mmcblk\d+|md\d+)$/.test(n)))
       .filter((n) => !SKIP_DISK.test(n) && !/^dm-/.test(n) && b.disk.has(n));
-    const disks: SystemSample["disks"] = [];
+    const diskNames: string[] = [];
+    const diskInfo = new Map<string, { model: string; size: number }>();
     for (const name of names.sort()) {
-      const y = b.disk.get(name)!, x = a.disk.get(name);
       const model = (await read(`${sys}/block/${name}/device/model`)).trim();
       const size = (num(await read(`${sys}/block/${name}/size`)) ?? 0) * 512;
       if (sysBlock.length && !size) continue; // empty card reader and the like
-      if (!byDisk.has(name) && size > 0 && size < 2 ** 30) continue; // small unmounted helper disks (VM config drives, firmware)
-      disks.push({
-        name, model, size,
-        readBps: x ? Math.max(0, Math.round((y.r - x.r) / dt)) : 0,
-        writeBps: x ? Math.max(0, Math.round((y.w - x.w) / dt)) : 0,
-        busyPct: x ? round1(clamp((y.busy - x.busy) / (dt * 10), 0, 100)) : 0,
-        volumes: byDisk.get(name) ?? [],
-      });
-      byDisk.delete(name);
+      if (!volumesByDisk.has(name) && size > 0 && size < 2 ** 30) continue; // small unmounted helper disks (VM config drives, firmware)
+      diskNames.push(name);
+      diskInfo.set(name, { model, size });
     }
-    for (const v of byDisk.values()) loose.push(...v);
-    return { disks, volumes: loose };
+    for (const [d, v] of volumesByDisk) if (!diskNames.includes(d)) loose.push(...v);
+    return { volumesByDisk, diskInfo, diskNames, volumes: loose };
   }
 
   /** /dev/mapper/<name> → dm-N. */

@@ -325,3 +325,20 @@
 .focus-session:last-child { border-bottom: 0; }
 .focus-kind { font: 600 10px/16px var(--font-sans); padding: 0 6px; border-radius: 8px; background: var(--raised); color: var(--text-secondary); }
 .focus-kind.pomodoro { color: var(--role-teal); }
+/* Server status live strip (v1.10.0): the last minute of every part as thin lines, values as the legend. */
+.sys-wide { padding: 4px 12px 12px; gap: 8px; min-height: 0; }
+.sys-wide > .sys-tm { padding: 0; flex: 1; height: auto; }
+.sys-strip { display: grid; gap: 2px; flex: none; min-width: 0; }
+.sys-legend { display: flex; flex-wrap: wrap; gap: 0 12px; min-width: 0; line-height: 18px; font-size: 11px; }
+.sys-lg { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; white-space: nowrap; }
+button.sys-lg { cursor: pointer; }
+button.sys-lg:hover .sys-lg-k { color: var(--text); }
+.sys-lg i { width: 8px; height: 2px; border-radius: 1px; flex: none; }
+.sys-lg-v { color: var(--text); font-weight: 600; }
+.sys-strip-chart { display: block; width: 100%; overflow: visible; }
+.sys-narrow { display: flex; flex-direction: column; gap: 8px; }
+.sys-rows { display: grid; gap: 0; min-height: 0; overflow: hidden; }
+.sys-row { display: flex; justify-content: space-between; gap: 8px; height: 24px; align-items: center; font-size: 12px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); min-width: 0; }
+.sys-row > :first-child { color: var(--text-secondary); min-width: 0; }
+.sys-row-v { flex: none; max-width: 70%; }
+.sys-row:first-child { border-top: 0; }
