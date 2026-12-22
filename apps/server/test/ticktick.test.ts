@@ -23,6 +23,8 @@ function fakeTickTick(opts: { rateLimitOnce?: boolean; tokenStatus?: number } = 
     if (url.endsWith("/project/p1/data")) return json({ project: { id: "p1" }, tasks: tasks.filter((t) => t.projectId === "p1") });
     if (url.endsWith("/open/v1/task") && init?.method === "POST") return json({ id: "new", projectId: "inbox99", ...JSON.parse(String(init.body)) });
     if (/\/open\/v1\/task\/t2$/.test(url)) return json({ ...tasks[1], ...JSON.parse(String(init!.body)) });
+    if (url.endsWith("/open/v1/task/move")) return json([{ id: "t2", etag: "e" }]);
+    if (url.endsWith("/project/p1/task/t2")) return json(tasks[1]);
     if (url.endsWith("/complete")) return json(null);
     if (init?.method === "DELETE") return new Response("", { status: 200 });
     return json({}, 404);
@@ -104,6 +106,20 @@ describe("TickTick OAuth and API", () => {
     expect(JSON.parse(calls.at(-1)!.body!)).toEqual({ id: "t2", projectId: "p1", status: 0 });
     await app.inject({ method: "DELETE", url: "/api/ticktick/tasks/p1/t2" });
     expect(calls.at(-1)!.method).toBe("DELETE");
+  });
+
+  it("moving a task to the Inbox uses the move endpoint and keeps its id and priority", async () => {
+    const { calls, fetchImpl } = fakeTickTick();
+    const { app, store } = await makeApp(ttCfg(fetchImpl));
+    await store.updateSecrets((s) => { s.ticktick = { accessToken: "AT", scope: "x" }; });
+    const r = await app.inject({ method: "PATCH", url: "/api/ticktick/tasks/p1/t2", payload: { projectId: "inbox99" } });
+    expect(r.statusCode).toBe(200);
+    const move = calls.find((c) => c.url.endsWith("/task/move"))!;
+    expect(JSON.parse(move.body!)).toEqual([{ fromProjectId: "p1", toProjectId: "inbox99", taskId: "t2" }]);
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    expect(calls.some((c) => c.method === "POST" && /\/task\/t2$/.test(c.url))).toBe(false);
+    const t = r.json().task ?? r.json();
+    expect(t).toMatchObject({ id: "t2", projectId: "inbox99", priority: 5 });
   });
 
   it("not connected gives 401", async () => {

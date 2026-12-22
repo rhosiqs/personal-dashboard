@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type DragEvent } from "react";
 import {
   defaultMatrix, placeTask, priorityForQuadrant, priorityNames, quadrantIds, quadrantNames, unmetRequirements,
   type Placement, type Priority, type QuadrantId, type TTProject, type TTTask,
+  isInboxId,
 } from "@pd/shared";
 import { AlertCircle, Flag, ListChecks, ListFilter, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { cfg, useWidget } from "../canvas/context";
@@ -20,13 +21,27 @@ export const quadrantRole: Record<QuadrantId, "red" | "blue" | "amber" | "grey">
 };
 export const priorityRole: Record<Priority, "red" | "amber" | "blue" | "grey"> = { 5: "red", 3: "amber", 1: "blue", 0: "grey" };
 
+/** Remembers (on the server, in settings) which Inbox tasks were dragged into Unsorted; ids of tasks gone are dropped. */
+function setUnsortedPin(id: string, pinned: boolean, tasks: TTTask[]) {
+  const cur = store.get("settings").tasks.unsortedIds ?? [];
+  if (cur.includes(id) === pinned) return;
+  const live = new Set(tasks.map((t) => t.id));
+  store.update("settings", (s) => {
+    const next = (s.tasks.unsortedIds ?? []).filter((x) => x !== id && live.has(x));
+    if (pinned) next.push(id);
+    s.tasks.unsortedIds = next;
+  });
+}
+
 function useMatrixCtx() {
   const settings = useDoc("settings");
   const now = useNow(60_000);
   const { inboxId } = useTasks();
+  const ids = settings.tasks.unsortedIds;
+  const unsortedIds = useMemo(() => new Set(ids ?? []), [ids]);
   return {
     rules: settings.tasks.matrix,
-    ctx: { now: new Date(now), timezone: settings.timezone, inboxId, inboxWithPriorityJoinsMatrix: settings.tasks.inboxWithPriorityJoinsMatrix },
+    ctx: { now: new Date(now), timezone: settings.timezone, inboxId, inboxWithPriorityJoinsMatrix: settings.tasks.inboxWithPriorityJoinsMatrix, unsortedIds },
     tz: settings.timezone, hour12: settings.clock.hour12, now,
   };
 }
@@ -125,6 +140,7 @@ function Matrix({ tasks, onOpen, onNew, inboxId }: { tasks: TTTask[]; onOpen: (t
     if (!t || p === null) return;
     const missing = unmetRequirements(q, t, rules, ctx);
     if (t.priority !== p) void updateTask(t, { priority: p });
+    setUnsortedPin(t.id, false, tasks);
     if (missing.length) store_hint(q, missing);
   };
 
@@ -154,17 +170,15 @@ function Matrix({ tasks, onOpen, onNew, inboxId }: { tasks: TTTask[]; onOpen: (t
     );
   };
 
-  // Unsorted takes new tasks (+) and dropped tasks (2026-12-21): a task dropped here loses its
-  // priority and moves to the Inbox, which is what TickTick counts as unsorted.
+  // Unsorted (round 10): a task dropped here moves to the TickTick Inbox and keeps its priority
+  // (flag); it is remembered on the server so it stays under Unsorted until dragged into a quadrant.
   const dropUnsorted = (e: DragEvent) => {
     e.preventDefault();
     setOver(null);
     const t = tasks.find((x) => x.id === e.dataTransfer.getData("text/task-id"));
     if (!t) return;
-    const patch: { priority?: Priority; projectId?: string } = {};
-    if (t.priority !== 0) patch.priority = 0;
-    if (inboxId && t.projectId !== inboxId) patch.projectId = inboxId;
-    if (Object.keys(patch).length) void updateTask(t, patch);
+    if (!isInboxId(t.projectId, inboxId)) void updateTask(t, { projectId: inboxId ?? "inbox" });
+    setUnsortedPin(t.id, true, tasks);
   };
   const unsorted = (
     <section className={cx("quad unsorted", over === "unsorted" && "drop-grey")} aria-label="Unsorted"
@@ -173,7 +187,7 @@ function Matrix({ tasks, onOpen, onNew, inboxId }: { tasks: TTTask[]; onOpen: (t
         <button className="icon-btn sm" aria-label="New task in Unsorted" title="New task here" onClick={() => onNew(0)}><Plus size={14} /></button></div>
       <div className="quad-body">
         {placed.unsorted.map((t) => <TaskCard key={t.id} task={t} onOpen={onOpen} onDragStart={setDragId} onDragEnd={() => { setDragId(null); setOver(null); }} />)}
-        {over === "unsorted" && dragTask && <div className="drop-slot">Drop to remove its priority and move it to the Inbox</div>}
+        {over === "unsorted" && dragTask && <div className="drop-slot">Drop to move it to the Inbox (its priority stays)</div>}
         {placed.unsorted.length === 0 && over !== "unsorted" && <div className="caption" style={{ padding: "4px 2px" }}>Inbox is sorted</div>}
       </div>
     </section>

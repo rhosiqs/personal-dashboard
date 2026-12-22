@@ -1,6 +1,6 @@
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { defaultProjectStatuses, ownedBy, ownerId, type Project, type ProjectLink, type ProjectStatusDef, type Projects as ProjectsDoc } from "@pd/shared";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ExternalLink, FolderKanban, Link2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, ExternalLink, FolderKanban, Link2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { cfg, useWidget } from "../canvas/context";
 import { HeaderActions } from "../canvas/WidgetFrame";
 import { store, useDoc } from "../lib/store";
@@ -62,12 +62,14 @@ export function tagColor(name: string, set: Record<string, string>) {
   return auto[h % auto.length];
 }
 
+/** A tag: colour only, no outline (round 10); long names end in an ellipsis instead of spilling out. */
 function Tag({ name, color, onClick, pressed }: { name: string; color?: string; onClick?: () => void; pressed?: boolean }) {
-  const style = color ? { background: fillCss(color), color: "var(--text)", boxShadow: `inset 0 0 0 1px ${colorCss(color)}` } : undefined;
+  const v = colorCss(color);
+  const style = v ? { background: pressed ? `color-mix(in srgb, ${v} 55%, var(--surface))` : fillCss(color), color: "var(--text)" } : undefined;
   if (onClick) {
-    return <button type="button" className={cx("pill tag-btn", pressed && "on")} style={style} aria-pressed={pressed} onClick={onClick}>{name}</button>;
+    return <button type="button" className={cx("pill proj-tag tag-btn", pressed && "on")} style={style} aria-pressed={pressed} title={name} onClick={onClick}>{name}</button>;
   }
-  return <span className="pill" style={style}>{name}</span>;
+  return <span className="pill proj-tag" style={style} title={name}>{name}</span>;
 }
 
 function Links({ p }: { p: Project }) {
@@ -101,6 +103,8 @@ export function Projects() {
   const groupBy = cfg<"status" | "tag">(widget, "groupBy", "status");
   const view = width < 400 && !fullscreen ? "list" : chosen;
   const [edit, setEdit] = useState<Project | "new" | null>(null);
+  // One Edit button for the widget, like Quick links (round 10): in edit mode a click on a project edits it.
+  const [editing, setEditing] = useState(false);
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
 
@@ -141,10 +145,11 @@ export function Projects() {
     </div>
   );
 
-  // Clicking a project opens its details; editing is the pencil (2026-12-21).
-  const editBtn = (p: Project) => (
+  // Clicking a project opens its details; in edit mode it opens the editor instead.
+  const editBtn = (p: Project) => editing && (
     <button type="button" className="icon-btn sm proj-edit" aria-label={`Edit ${p.name}`} title="Edit" onClick={(e) => { e.stopPropagation(); setEdit(p); }}><Pencil size={12} /></button>
   );
+  const openProject = (p: Project) => (editing ? setEdit(p) : toggleProject(p.id));
 
   const card = (p: Project) => {
     const open = expanded.includes(p.id);
@@ -154,7 +159,7 @@ export function Projects() {
         onDragEnd={() => { setDrag(null); setOver(null); }}>
         <div className="proj-title">
           {twisty(open, open ? `Hide details of ${p.name}` : `Show details of ${p.name}`, () => toggleProject(p.id))}
-          <button className="proj-open grow" onClick={() => toggleProject(p.id)} aria-expanded={open}>{p.name || "(Untitled)"}</button>
+          <button className="proj-open grow" onClick={() => openProject(p)} aria-expanded={open}>{p.name || "(Untitled)"}</button>
           {!open && p.tags.length > 0 && <span className="proj-tags">{p.tags.map((t) => <Tag key={t} name={t} color={tc(t)} />)}</span>}
           {editBtn(p)}
         </div>
@@ -186,10 +191,11 @@ export function Projects() {
     : statuses.map((st) => ({ def: st, list: byStatus(st.id, shown), byTag: false }));
 
   const toolbar = projects.length > 0 && (
-    <div className="row proj-filter" style={{ flexWrap: "wrap", rowGap: 6 }}>
+    // Group by and the tags share one row; they wrap only when they do not fit (round 10).
+    <div className="proj-filter">
       <Segmented label="Group by" value={groupBy} onChange={(v) => setConfig({ groupBy: v })} options={[{ value: "status", label: "By status" }, { value: "tag", label: "By tag" }]} />
       {allTags.length > 0 && (
-        <span className="row" role="group" aria-label="Filter by tag" style={{ gap: 4, flexWrap: "wrap" }}>
+        <span role="group" aria-label="Filter by tag" style={{ display: "contents" }}>
           <button type="button" className={cx("pill tag-btn", !filter && "on")} aria-pressed={!filter} onClick={() => setConfig({ tagFilter: null })}>All</button>
           {allTags.map((t) => <Tag key={t} name={t} color={tc(t)} pressed={filter === t} onClick={() => setConfig({ tagFilter: filter === t ? null : t })} />)}
         </span>
@@ -237,7 +243,7 @@ export function Projects() {
                   <div key={p.id} className="proj-row" data-project={p.id}>
                     <div className="row" style={{ gap: 4, alignItems: "flex-start" }}>
                       {twisty(pOpen, pOpen ? `Hide details of ${p.name}` : `Show details of ${p.name}`, () => toggleProject(p.id))}
-                      <button className="proj-open grow" onClick={() => toggleProject(p.id)} aria-expanded={pOpen}>{p.name || "(Untitled)"}</button>
+                      <button className="proj-open grow" onClick={() => openProject(p)} aria-expanded={pOpen}>{p.name || "(Untitled)"}</button>
                       {p.tags.length > 0 && <span className="proj-tags">{p.tags.map((t) => <Tag key={t} name={t} color={tc(t)} />)}</span>}
                       {editBtn(p)}
                     </div>
@@ -260,6 +266,11 @@ export function Projects() {
           <Segmented label="Project view" value={chosen} onChange={(v) => setConfig({ view: v })} options={[{ value: "board", label: "Board" }, { value: "list", label: "List" }]} />
         )}
         <button className="icon-btn sm" aria-label="New project" title="New project" onClick={() => setEdit("new")}><Plus size={16} /></button>
+        {projects.length > 0 && (
+          <button className="icon-btn sm" aria-pressed={editing} aria-label={editing ? "Done editing projects" : "Edit projects"} title={editing ? "Done" : "Edit projects"} onClick={() => setEditing((e) => !e)}>
+            {editing ? <Check size={16} /> : <Pencil size={16} />}
+          </button>
+        )}
       </HeaderActions>
       {body}
       {edit && <ProjectDialog project={edit === "new" ? undefined : edit} statuses={statuses} tags={allTags} onClose={() => setEdit(null)} />}

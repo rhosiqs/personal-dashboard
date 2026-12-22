@@ -8,8 +8,16 @@ export type MatrixContext = {
   now: Date;
   timezone: string;
   inboxId: string | null;
-  inboxWithPriorityJoinsMatrix: boolean;
+  inboxWithPriorityJoinsMatrix?: boolean;
+  /** Inbox tasks the person dragged into Unsorted: they stay there whatever their priority. */
+  unsortedIds?: ReadonlySet<string>;
 };
+
+/** TickTick's Inbox id looks like "inbox123456"; the literal "inbox" stands for it before the real id is known. */
+export function isInboxId(projectId: string, inboxId: string | null) {
+  if (inboxId && projectId === inboxId) return true;
+  return /^inbox\d*$/.test(projectId);
+}
 
 function dueMatches(rule: MatrixRule, task: TTTask, ctx: MatrixContext): boolean {
   const due = rule.due ?? "any";
@@ -32,11 +40,14 @@ export function ruleMatches(rule: MatrixRule, task: TTTask, ctx: MatrixContext):
   return dueMatches(rule, task, ctx);
 }
 
-/** Quadrants are checked in order; first match wins. Inbox tasks without priority, and tasks no rule matches, are Unsorted. */
+/**
+ * Quadrants are checked in order; first match wins. Unsorted holds Inbox tasks without priority, Inbox tasks
+ * dragged into Unsorted (they keep their priority, round 10), and tasks no rule matches.
+ */
 export function placeTask(task: TTTask, rules: MatrixRule[], ctx: MatrixContext): Placement {
-  const isInbox = ctx.inboxId !== null && task.projectId === ctx.inboxId;
-  if (isInbox && task.priority === 0) return "unsorted";
-  if (isInbox && !ctx.inboxWithPriorityJoinsMatrix) return "unsorted";
+  const isInbox = isInboxId(task.projectId, ctx.inboxId);
+  if (isInbox && (task.priority === 0 || ctx.unsortedIds?.has(task.id))) return "unsorted";
+  if (isInbox && ctx.inboxWithPriorityJoinsMatrix === false) return "unsorted";
   for (const rule of rules) if (ruleMatches(rule, task, ctx)) return rule.quadrant;
   return "unsorted"; // matches no rule: shown under Unsorted so no task disappears
 }

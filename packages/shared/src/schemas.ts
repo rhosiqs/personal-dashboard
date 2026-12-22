@@ -73,6 +73,8 @@ export const Settings = z.object({
     matrix: z.array(MatrixRule).length(4),
     inboxWithPriorityJoinsMatrix: z.boolean(),
     defaultView: z.enum(["matrix", "due", "priority"]),
+    /** Inbox tasks dragged into Unsorted (round 10): shown there with their priority kept. */
+    unsortedIds: z.array(z.string().max(64)).max(500).optional(),
   }),
   notebook: z.object({ wrap: z.boolean(), tabSize: z.number().int().min(1).max(8) }),
   backup: z.object({ snapshots: z.boolean() }),

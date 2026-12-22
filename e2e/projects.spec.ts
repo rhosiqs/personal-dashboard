@@ -30,16 +30,16 @@ test("project status: title only, triangles, collapsible sections, links, Enter 
   await page.goto("/");
   const w = page.locator('[data-wid="projects"]');
   // Title only by default.
-  await expect(w.getByRole("button", { name: "Edit Alpha" })).toBeVisible();
+  await expect(w.getByRole("button", { name: "Alpha", exact: true })).toBeVisible();
   await expect(w.getByText("details")).toHaveCount(0);
   await expect(w.getByRole("link", { name: "Repository" })).toHaveCount(0);
   // Archived is collapsed by default, other sections open.
   await expect(w.getByRole("button", { name: "Expand Archived" })).toBeVisible();
-  await expect(w.getByRole("button", { name: "Edit Gamma" })).toHaveCount(0);
+  await expect(w.getByRole("button", { name: "Gamma", exact: true })).toHaveCount(0);
   await w.getByRole("button", { name: "Expand Archived" }).click();
-  await expect(w.getByRole("button", { name: "Edit Gamma" })).toBeVisible();
+  await expect(w.getByRole("button", { name: "Gamma", exact: true })).toBeVisible();
   await w.getByRole("button", { name: "Collapse Queued" }).click();
-  await expect(w.getByRole("button", { name: "Edit Beta" })).toHaveCount(0);
+  await expect(w.getByRole("button", { name: "Beta", exact: true })).toHaveCount(0);
   await expect.poll(async () => (await getDoc(page, "layout")).widgets.find((x: { id: string }) => x.id === "projects").config.collapsed).toEqual(["queued"]);
 
   // Triangle opens details.
@@ -81,7 +81,7 @@ test("project status: custom statuses, tag colours, list view tags and filter", 
   // Beta was in the removed Queued status: now in the first status.
   expect(doc.projects.find((p: { id: string }) => p.id === "p2").status).toBe("in_progress");
   await expect(w.locator("section[aria-label='Waiting']")).toBeVisible();
-  await expect(w.locator("section[aria-label='Doing']").getByRole("button", { name: "Edit Beta" })).toBeVisible();
+  await expect(w.locator("section[aria-label='Doing']").getByRole("button", { name: "Beta", exact: true })).toBeVisible();
 
   // List view: every tag shown, filter by tag.
   await w.getByRole("button", { name: "List" }).click();
@@ -90,8 +90,8 @@ test("project status: custom statuses, tag colours, list view tags and filter", 
   await expect(alpha.getByText("web", { exact: true })).toBeVisible();
   const filter = w.getByRole("group", { name: "Filter by tag" });
   await filter.getByRole("button", { name: "home" }).click();
-  await expect(w.getByRole("button", { name: "Edit Beta" })).toBeVisible();
-  await expect(w.getByRole("button", { name: "Edit Alpha" })).toHaveCount(0);
+  await expect(w.getByRole("button", { name: "Beta", exact: true })).toBeVisible();
+  await expect(w.getByRole("button", { name: "Alpha", exact: true })).toHaveCount(0);
   await filter.getByRole("button", { name: "All" }).click();
-  await expect(w.getByRole("button", { name: "Edit Alpha" })).toBeVisible();
+  await expect(w.getByRole("button", { name: "Alpha", exact: true })).toBeVisible();
 });
