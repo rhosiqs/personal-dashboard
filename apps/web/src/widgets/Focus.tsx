@@ -102,9 +102,9 @@ export function Focus() {
     <div className="focus-w" aria-busy={st.loading}>
       <div className="row focus-bar">
         <Segmented label="Period" value={range} onChange={(v) => setConfig({ range: v })}
-          options={[{ value: "week", label: narrow ? "W" : "Week" }, { value: "month", label: narrow ? "M" : "Month" }, { value: "year", label: narrow ? "Y" : "Year" }]} />
+          options={[{ value: "day", label: narrow ? "D" : "Day" }, { value: "week", label: narrow ? "W" : "Week" }, { value: "month", label: narrow ? "M" : "Month" }, { value: "year", label: narrow ? "Y" : "Year" }]} />
         <span className="mono grow ellipsis focus-period" title={period.label}>{period.label}</span>
-        {offset !== 0 && <button className="btn small" onClick={() => setOffset(0)}>{range === "week" ? "This week" : range === "month" ? "This month" : "This year"}</button>}
+        {offset !== 0 && <button className="btn small" onClick={() => setOffset(0)}>{range === "day" ? "Today" : range === "week" ? "This week" : range === "month" ? "This month" : "This year"}</button>}
         <button className="icon-btn sm" aria-label={`Previous ${range}`} onClick={() => setOffset((o) => o - 1)}><ChevronLeft size={16} /></button>
         <button className="icon-btn sm" aria-label={`Next ${range}`} disabled={live} onClick={() => setOffset((o) => o + 1)}><ChevronRight size={16} /></button>
         <button className="icon-btn sm" aria-label="Refresh from TickTick" title={st.data?.syncedAt ? `Synced ${fmtTime(new Date(st.data.syncedAt), tz, settings.clock.hour12)}` : "Refresh"}
@@ -112,7 +112,7 @@ export function Focus() {
       </div>
       <div className="row focus-stats" aria-label="Totals">
         <Stat label="Total" value={fmtFocus(stats.total, true)} accent />
-        <Stat label="Daily avg" value={fmtFocus(daysSoFar ? stats.total / daysSoFar : 0)} />
+        {range !== "day" && <Stat label="Daily avg" value={fmtFocus(daysSoFar ? stats.total / daysSoFar : 0)} />}
         <Stat label="Sessions" value={String(stats.sessions)} />
         {!narrow && <Stat label="Pomos" value={String(stats.pomos)} />}
       </div>
@@ -124,6 +124,8 @@ export function Focus() {
           <EmptyState title="Cannot load focus records" help={st.error} action={<button className="btn" onClick={() => void st.reload(true)}>Try again</button>} />
         ) : !st.data ? (
           <div aria-busy="true" style={{ display: "grid", gap: 8 }}>{[80, 60, 70].map((w, i) => <div key={i} className="skel" style={{ width: `${w}%` }} />)}</div>
+        ) : range === "day" && (view === "trend" || view === "heatmap") ? (
+          <DayTimeline records={records} tz={tz} hour12={settings.clock.hour12} byHour={stats.byHour} now={live ? now : null} w={bodyW} h={bodyH} />
         ) : view === "trend" ? (
           <Trend range={range} start={period.start} end={period.end} today={today} byDay={stats.byDay} sundayFirst={sundayFirst} w={bodyW} h={bodyH} />
         ) : view === "distribution" ? (
@@ -214,6 +216,52 @@ function Trend({ range, start, end, today, byDay, sundayFirst, w, h }: {
         </g>
       )}
     </svg>
+  );
+}
+
+/** Day view: the day's sessions on a 24-hour line (coloured by task), with focus time per hour below. */
+function DayTimeline({ records, tz, hour12, byHour, now, w, h }: {
+  records: FocusRecord[]; tz: string; hour12: boolean; byHour: number[]; now: number | null; w: number; h: number;
+}) {
+  if (!records.length) return <EmptyState title="No focus time on this day" help="Focus sessions from TickTick (Pomo or stopwatch) appear here." />;
+  const padL = 4, padR = 4, laneH = 22, axisH = 14;
+  const cw = w - padL - padR;
+  const day0 = keyToInstant(dateKeyInZone(new Date(Date.parse(records[0].start)), tz), tz).getTime();
+  const x = (ms: number) => padL + clampN((ms - day0) / 86_400_000, 0, 1) * cw;
+  // Colour by task, in the order the tasks first appear.
+  const order = new Map<string, number>();
+  for (const r of records) { const k = r.tasks[0]?.id ?? r.tasks[0]?.title ?? ""; if (k && !order.has(k)) order.set(k, order.size); }
+  const color = (r: FocusRecord) => { const k = r.tasks[0]?.id ?? r.tasks[0]?.title ?? ""; return k ? TASK_COLORS[order.get(k)! % TASK_COLORS.length] : "var(--role-grey)"; };
+  const barsH = Math.max(0, Math.min(140, h - laneH - axisH - 30));
+  const every = cw < 360 ? 6 : 3;
+  return (
+    <div className="focus-day">
+      <svg className="focus-svg" width={w} height={laneH + axisH} viewBox={`0 0 ${w} ${laneH + axisH}`} role="img" aria-label="Focus sessions on this day">
+        <rect x={padL} y={0} width={cw} height={laneH} rx={4} style={{ fill: "var(--raised)" }} />
+        {Array.from({ length: 25 }, (_, i) => i % every === 0 && (
+          <g key={i}>
+            <line x1={padL + (i / 24) * cw} x2={padL + (i / 24) * cw} y1={0} y2={laneH} className="focus-grid" />
+            {i < 24 && <text x={padL + (i / 24) * cw} y={laneH + axisH - 2} textAnchor={i === 0 ? "start" : "middle"} className="focus-axis">{String(i).padStart(2, "0")}</text>}
+          </g>
+        ))}
+        {records.map((r) => {
+          const a = x(Date.parse(r.start)), b = x(Date.parse(r.end));
+          const title = r.tasks.map((t) => t.title).join(", ") || "No task";
+          return (
+            <rect key={r.id} x={a} y={2} width={Math.max(2, b - a)} height={laneH - 4} rx={3} style={{ fill: color(r) }}>
+              <title>{`${fmtTime(new Date(r.start), tz, hour12)}–${fmtTime(new Date(r.end), tz, hour12)} ${title}: ${fmtFocus(r.seconds, true)}`}</title>
+            </rect>
+          );
+        })}
+        {now !== null && <line x1={x(now)} x2={x(now)} y1={0} y2={laneH} style={{ stroke: "var(--role-red)", strokeWidth: 2 }}><title>Now</title></line>}
+      </svg>
+      {barsH >= 40 && (
+        <div>
+          <div className="label" style={{ margin: "8px 0 4px" }}>Time per hour</div>
+          <HourBars hours={byHour} w={w} h={barsH} />
+        </div>
+      )}
+    </div>
   );
 }
 

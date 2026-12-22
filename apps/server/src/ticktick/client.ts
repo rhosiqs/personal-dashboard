@@ -382,13 +382,23 @@ export class TickTickClient {
 
   async updateTask(projectId: string, taskId: string, input: TTTaskInput, timezone: string): Promise<TTTask> {
     const moving = input.projectId !== undefined && input.projectId !== projectId;
-    const body = { ...this.toRaw({ ...input, projectId: undefined }, timezone), id: taskId, projectId };
-    let t = normaliseTask(await this.call<RawTask>("POST", `/task/${encodeURIComponent(taskId)}`, body));
+    const fields = this.toRaw({ ...input, projectId: undefined }, timezone);
+    const body = { ...fields, id: taskId, projectId };
+    // A pure move sends no field update first.
+    let t = Object.keys(fields).length || !moving
+      ? normaliseTask(await this.call<RawTask>("POST", `/task/${encodeURIComponent(taskId)}`, body))
+      : normaliseTask(await this.call<RawTask>("GET", `/project/${encodeURIComponent(projectId)}/task/${encodeURIComponent(taskId)}`));
     if (moving) {
-      // The Open API documents no move endpoint; try projectId on update, else re-create in the target list.
-      const moved = await this.call<RawTask>("POST", `/task/${encodeURIComponent(taskId)}`, { id: taskId, projectId: input.projectId })
+      const to = input.projectId!;
+      const toInbox = /^inbox\d*$/.test(to);
+      const landed = (p?: string) => !!p && (p === to || (toInbox && /^inbox\d*$/.test(p)));
+      // Open API move endpoint (POST /task/move, a list of moves); then projectId on update; else re-create.
+      const viaMove = await this.call<unknown>("POST", "/task/move", [{ fromProjectId: projectId, toProjectId: to, taskId }])
+        .then(() => true, () => false);
+      const moved = viaMove ? null : await this.call<RawTask>("POST", `/task/${encodeURIComponent(taskId)}`, { id: taskId, projectId: to })
         .catch(() => null);
-      if (moved && moved.projectId === input.projectId) t = normaliseTask(moved);
+      if (viaMove) t = { ...t, projectId: to };
+      else if (moved && landed(moved.projectId)) t = normaliseTask(moved);
       else {
         const full = await this.call<RawTask>("GET", `/project/${encodeURIComponent(projectId)}/task/${encodeURIComponent(taskId)}`);
         const copy: Record<string, unknown> = { ...full, projectId: input.projectId };

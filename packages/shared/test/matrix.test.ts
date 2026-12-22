@@ -14,10 +14,16 @@ describe("matrix rules", () => {
     expect(placeTask(task({ priority: 0 }), defaultMatrix, ctx)).toBe("not_urgent_not_important");
   });
 
-  it("inbox without priority is Unsorted; inbox with priority joins unless the switch is off", () => {
+  it("inbox without priority is Unsorted; with priority it joins unless switched off or dragged into Unsorted", () => {
     expect(placeTask(task({ projectId: "inbox1" }), defaultMatrix, ctx)).toBe("unsorted");
     expect(placeTask(task({ projectId: "inbox1", priority: 5 }), defaultMatrix, ctx)).toBe("urgent_important");
     expect(placeTask(task({ projectId: "inbox1", priority: 5 }), defaultMatrix, { ...ctx, inboxWithPriorityJoinsMatrix: false })).toBe("unsorted");
+    // Round 10: dragged into Unsorted, it stays there and keeps its priority.
+    expect(placeTask(task({ id: "d", projectId: "inbox1", priority: 5 }), defaultMatrix, { ...ctx, unsortedIds: new Set(["d"]) })).toBe("unsorted");
+    // The pin only holds while the task is in the Inbox.
+    expect(placeTask(task({ id: "d", priority: 5 }), defaultMatrix, { ...ctx, unsortedIds: new Set(["d"]) })).toBe("urgent_important");
+    // The real Inbox id counts when only the literal "inbox" is known.
+    expect(placeTask(task({ projectId: "inbox127595609" }), defaultMatrix, { ...ctx, inboxId: "inbox" })).toBe("unsorted");
   });
 
   it("first match wins, with date, list and tag filters", () => {

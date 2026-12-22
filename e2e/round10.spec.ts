@@ -82,7 +82,10 @@ test("Project status: each tag its own colour, click opens details, group and fi
   await expect(w.locator('[data-status="tag:home"]')).toBeVisible();
   await w.getByRole("group", { name: "Filter by tag" }).getByRole("button", { name: "home" }).click();
   await expect(w.locator(".proj-card")).toHaveCount(1);
-  await w.getByRole("button", { name: "Edit Beta" }).click();
+  // One Edit button for the widget (round 10): no pencil per project until edit mode is on.
+  await expect(w.locator(".proj-edit")).toHaveCount(0);
+  await w.getByRole("button", { name: "Edit projects" }).click();
+  await w.getByRole("button", { name: "Beta", exact: true }).click();
   await expect(page.getByRole("dialog", { name: /Edit project|Beta/ })).toBeVisible();
 });
 

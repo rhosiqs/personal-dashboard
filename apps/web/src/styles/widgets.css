@@ -110,7 +110,11 @@
 .proj-tags { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 60%; }
 .proj-filter { flex-wrap: wrap; gap: 4px; }
 .tag-btn { border: 0; cursor: pointer; }
-.tag-btn.on { outline: 2px solid var(--text); outline-offset: 1px; }
+.tag-btn.on { font-weight: 700; }
+.proj-tag { max-width: 100%; min-width: 0; flex: 0 1 auto; display: inline-block; height: auto; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-tags { min-width: 0; }
+.proj-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; }
+.proj-filter > .seg { margin-right: 4px; }
 .proj-status-edit { display: grid; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
 .swatch-btn.none { background: transparent; border: 1px dashed var(--line); color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; }
 .proj-desc .md { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
@@ -271,7 +275,7 @@
 /* With a mouse the board moves only by panning (middle or Shift + right drag): the wheel always scrolls the
    page, never an endless board. Touch screens keep native scrolling. */
 @media (pointer: fine) { .notes-board.scroll:not(.stacked) { overflow: hidden; } }
-.proj-edit { flex: none; opacity: .55; } .proj-card:hover .proj-edit, .proj-row:hover .proj-edit, .proj-edit:focus-visible { opacity: 1; }
+.proj-edit { flex: none; }
 /* Server status, Task Manager style (v1.6.0): list on the left, the selected part large on the right. */
 .sys-tm { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 12px; height: 100%; padding: 4px 12px 12px; min-height: 0; }
 .sys-narrow { padding: 4px 12px 12px; height: 100%; overflow: hidden; }
@@ -307,10 +311,10 @@
 .focus-grid { stroke: var(--line); stroke-width: 1; }
 .focus-avg { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 4 4; }
 .focus-cursor { stroke: var(--text-muted); stroke-width: 1; }
-.focus-axis { font: 10px/1 var(--font-mono); fill: var(--text-muted); }
+.focus-axis { font: 10px/1 var(--font-num); font-variant-numeric: tabular-nums; fill: var(--text-muted); }
 .focus-axis.now { fill: var(--text); font-weight: 600; }
 .focus-tip { fill: var(--raised); stroke: var(--line); }
-.focus-tip-text { font: 11px/1 var(--font-mono); fill: var(--text); }
+.focus-tip-text { font: 11px/1 var(--font-num); font-variant-numeric: tabular-nums; fill: var(--text); }
 .focus-dist { display: flex; flex-direction: column; min-height: 0; }
 .focus-task { display: grid; grid-template-columns: minmax(60px, 38%) 1fr auto 34px; align-items: center; gap: 8px; height: 24px; font-size: 13px; }
 .focus-track { height: 8px; border-radius: 4px; background: var(--raised); overflow: hidden; }

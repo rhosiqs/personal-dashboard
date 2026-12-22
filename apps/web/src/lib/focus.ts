@@ -1,10 +1,15 @@
 import { addDaysToKey, dateKeyInZone, partsInZone, wallTimeToDate, type FocusRecord } from "@pd/shared";
 
-export type FocusRange = "week" | "month" | "year";
+export type FocusRange = "day" | "week" | "month" | "year";
 
-/** Day keys [start, end) of the week, month or year containing `today`, moved `offset` periods. */
+/** Day keys [start, end) of the day, week, month or year containing `today`, moved `offset` periods. */
 export function periodOf(range: FocusRange, today: string, offset: number, sundayFirst = false): { start: string; end: string; label: string } {
   const [y, m] = today.split("-").map(Number);
+  if (range === "day") {
+    const start = addDaysToKey(today, offset);
+    const label = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${start}T12:00:00Z`));
+    return { start, end: addDaysToKey(start, 1), label };
+  }
   if (range === "week") {
     const wd = new Date(`${today}T12:00:00Z`).getUTCDay();
     const lead = sundayFirst ? wd : (wd + 6) % 7;

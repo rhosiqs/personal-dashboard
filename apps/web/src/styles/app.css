@@ -1,6 +1,7 @@
 @import "@fontsource/inter/400.css";
 @import "@fontsource/inter/500.css";
 @import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
@@ -12,7 +13,9 @@ body {
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: inherit; }
-.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+/* Numbers, dates and times: Inter with equal-width digits, so every number is in the same rounded face
+   (round 10: "16" in IBM Plex Mono looked like another font). Plex Mono stays for code only. */
+.mono { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-muted); }
 .secondary { color: var(--text-secondary); }
 .caption { font-size: 11px; line-height: 16px; color: var(--text-muted); }

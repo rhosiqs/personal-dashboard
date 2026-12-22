@@ -60,6 +60,14 @@ test("Focus: week, month and year curves, distribution, heatmap and sessions fro
   await w.getByRole("group", { name: "View" }).getByRole("button", { name: "Sessions" }).click();
   await expect(w.getByRole("list", { name: "Focus sessions" }).getByRole("listitem").first()).toBeVisible();
   await shot("week-sessions");
+  // Day view (round 10): the day's sessions on a 24-hour line.
+  await w.getByRole("group", { name: "Period" }).getByRole("button", { name: "Day" }).click();
+  await w.getByRole("group", { name: "View" }).getByRole("button", { name: "Trend" }).click();
+  await w.getByRole("button", { name: "Previous day" }).click();
+  await expect(w.getByRole("button", { name: "Today" })).toBeVisible();
+  await expect(w.getByRole("img", { name: "Focus sessions on this day" }).or(w.getByText("No focus time on this day"))).toBeVisible();
+  await shot("day-timeline");
+  await w.getByRole("group", { name: "Period" }).getByRole("button", { name: "Week" }).click();
   await w.getByRole("button", { name: "Previous week" }).click();
   await expect(w.getByRole("button", { name: "This week" })).toBeVisible();
   // Choices are saved on the widget; nothing sticks out sideways.
