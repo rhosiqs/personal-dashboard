@@ -1,10 +1,25 @@
 # Personal Dashboard
 
+<p align="center">
+  <a href="https://github.com/rhosiqs/personal-dashboard/tags"><img src="https://img.shields.io/github/v/tag/rhosiqs/personal-dashboard?sort=semver&amp;label=version" alt="Latest version"></a>
+  <a href="https://github.com/rhosiqs/personal-dashboard/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a" alt="MIT license"></a>
+</p>
+
 A single-user, self-hosted dashboard: React frontend and a small Node (Fastify) API in one Docker container, reached over Tailscale. Every piece of data is stored as JSON files on the server under `/data`; the browser stores nothing.
 
 Modules: Clock, Calendar (read-only, secret iCal URLs), Month, Tasks (TickTick, two-way), Quick links, Sticky notes, Project status, Journal, Timer, Stopwatch, Notebook. An MCP endpoint lets AI agents on the tailnet use notes, notebook, journal, tasks, quick links and projects.
 
 - How it looks: [`DESIGN.md`](DESIGN.md).
+
+## Preview
+
+The screenshots use made-up sample data.
+
+![Dashboard, light theme](docs/screenshots/dashboard-light.png)
+
+![Dashboard, dark theme](docs/screenshots/dashboard-dark.png)
+
+<p align="center"><img src="docs/screenshots/dashboard-phone.png" alt="Dashboard on a phone" width="320"></p>
 
 ## Run it on the server
 
@@ -116,3 +131,7 @@ npm run e2e          # Playwright smoke test against the built app; PW_CHANNEL=c
 The smoke test uses every module, reloads, and checks that localStorage, sessionStorage, IndexedDB and cookies are empty.
 
 Notebook open tabs are view state shared by all devices; the last device to change them wins.
+
+## License
+
+[MIT](LICENSE) © 2026 Rhosiqs
