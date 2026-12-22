@@ -29,5 +29,7 @@ describe("focus periods and stats", () => {
     expect(trendPoints("week", "2026-12-14", "2026-12-21", s.byDay)).toHaveLength(7);
     expect(trendPoints("year", "2026-01-01", "2027-01-01", s.byDay).reduce((a, p) => a + p.seconds, 0)).toBe(5100);
     expect(fmtFocus(3900, true)).toBe("1h 05m");
+    expect(fmtFocus(5)).toBe("<1m");
+    expect(fmtFocus(0)).toBe("0m");
   });
 });

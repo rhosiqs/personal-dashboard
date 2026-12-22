@@ -109,6 +109,8 @@ export function trendPoints(range: FocusRange, start: string, end: string, byDay
 
 /** "3h 05m", "42m", "0m". */
 export function fmtFocus(seconds: number, long = false) {
+  // Some focus that rounds to 0 minutes must not read "0m" next to a shaded cell.
+  if (seconds > 0 && seconds < 30) return "<1m";
   const m = Math.round(seconds / 60);
   const h = Math.floor(m / 60), mm = m % 60;
   if (!h) return `${mm}m`;
