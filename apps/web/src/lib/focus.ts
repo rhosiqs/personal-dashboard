@@ -114,3 +114,24 @@ export function fmtFocus(seconds: number, long = false) {
   if (!h) return `${mm}m`;
   return long ? `${h}h ${String(mm).padStart(2, "0")}m` : mm ? `${h}h ${mm}m` : `${h}h`;
 }
+
+/**
+ * Focused seconds in each `slotMin`-minute slot of one day starting at `dayStartMs` (24 h; a DST day is cut or
+ * padded at the end). Each session's focused time is spread over the wall time it covers.
+ */
+export function daySlots(records: FocusRecord[], dayStartMs: number, slotMin = 10): number[] {
+  const slotMs = slotMin * 60_000, n = Math.round(1440 / slotMin);
+  const out = Array<number>(n).fill(0);
+  for (const r of records) {
+    const a = Date.parse(r.start), b = Date.parse(r.end);
+    if (!(b > a)) continue;
+    const k = r.seconds / ((b - a) / 1000);
+    for (let i = Math.max(0, Math.floor((a - dayStartMs) / slotMs)); i < n; i++) {
+      const s0 = dayStartMs + i * slotMs, s1 = s0 + slotMs;
+      if (s0 >= b) break;
+      const overlap = Math.min(b, s1) - Math.max(a, s0);
+      if (overlap > 0) out[i] += (overlap / 1000) * k;
+    }
+  }
+  return out;
+}

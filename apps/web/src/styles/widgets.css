@@ -336,3 +336,5 @@ button.sys-lg:hover .sys-lg-k { color: var(--text); }
 .sys-cell-stats > div { display: flex; gap: 4px; min-width: 0; max-width: 100%; }
 .sys-cell-stats dt { color: var(--text-muted); white-space: nowrap; }
 .sys-cell-stats dd { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.focus-hover { position: absolute; z-index: 5; pointer-events: none; max-width: 280px; padding: 4px 8px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line); box-shadow: var(--shadow-overlay); font-size: 12px; line-height: 16px; color: var(--text); white-space: nowrap; }
+.focus-hover .ellipsis { color: var(--text-secondary); }

@@ -31,7 +31,14 @@ test("Focus: week, month and year curves, distribution, heatmap and sessions fro
   await page.route("**/api/ticktick/focus?*", async (route) => {
     const u = new URL(route.request().url());
     const from = new Date(u.searchParams.get("from")!), to = new Date(u.searchParams.get("to")!);
-    await route.fulfill({ json: { from: from.toISOString(), to: to.toISOString(), records: fakeRecords(from, to), syncedAt: new Date().toISOString() } });
+    // One day: fixed sessions at 09:00-09:25 and 14:10-15:00 local, so the Day views always have data.
+    const day = to.getTime() - from.getTime() <= 26 * 3_600_000;
+    const at = (h: number, m: number) => new Date(from.getTime() + (h * 60 + m) * 60_000).toISOString();
+    const records = day ? [
+      { id: "d1", kind: "pomodoro", start: at(9, 0), end: at(9, 25), seconds: 1500, note: "", tasks: [{ id: "a", title: "Write paper", seconds: 1500 }] },
+      { id: "d2", kind: "timing", start: at(14, 10), end: at(15, 0), seconds: 3000, note: "Deep work", tasks: [{ id: "b", title: "Read papers", seconds: 3000 }] },
+    ] : fakeRecords(from, to);
+    await route.fulfill({ json: { from: from.toISOString(), to: to.toISOString(), records, syncedAt: new Date().toISOString() } });
   });
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/");
@@ -65,8 +72,26 @@ test("Focus: week, month and year curves, distribution, heatmap and sessions fro
   await w.getByRole("group", { name: "View" }).getByRole("button", { name: "Trend" }).click();
   await w.getByRole("button", { name: "Previous day" }).click();
   await expect(w.getByRole("button", { name: "Today" })).toBeVisible();
-  await expect(w.getByRole("img", { name: "Focus sessions on this day" }).or(w.getByText("No focus time on this day"))).toBeVisible();
+  const lane = w.getByRole("img", { name: "Focus sessions on this day" });
+  await expect(lane).toBeVisible();
+  // Hovering a session shows its time, length and task at once.
+  const lb = (await lane.boundingBox())!;
+  await page.mouse.move(lb.x + 4 + ((14.5 / 24) * (lb.width - 8)), lb.y + 10);
+  await expect(w.locator(".focus-hover")).toContainText("Read papers");
+  await expect(w.locator(".focus-hover")).toContainText("50m");
   await shot("day-timeline");
+  // Day heatmap: its own chart (24 hours x 10-minute rows), with the same hover readout.
+  await w.getByRole("group", { name: "View" }).getByRole("button", { name: "Heatmap" }).click();
+  const heat = w.getByRole("img", { name: "Focus time per 10 minutes of this day" });
+  await expect(heat).toBeVisible();
+  expect(await heat.locator("rect").count()).toBeGreaterThanOrEqual(144);
+  const hb = (await heat.boundingBox())!;
+  const cw = (hb.width - 30) / 24;
+  await page.mouse.move(hb.x + 30 + 9 * cw + cw / 2, hb.y + 4 + 3);
+  await expect(w.locator(".focus-hover")).toContainText("09:00–09:10");
+  await expect(w.locator(".focus-hover")).toContainText("09:00 hour: 25m");
+  await shot("day-heatmap");
+  await page.mouse.move(0, 0);
   await w.getByRole("group", { name: "Period" }).getByRole("button", { name: "Week" }).click();
   await w.getByRole("button", { name: "Previous week" }).click();
   await expect(w.getByRole("button", { name: "This week" })).toBeVisible();

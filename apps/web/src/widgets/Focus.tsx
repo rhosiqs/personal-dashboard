@@ -6,7 +6,7 @@ import { ApiError, get } from "../lib/api";
 import { useDoc } from "../lib/store";
 import { useNow } from "../lib/useNow";
 import { addDaysToKey, dateKeyInZone, fmtTime } from "../lib/time";
-import { daysBetween, fmtFocus, focusStats, keyToInstant, periodOf, trendPoints, type FocusRange } from "../lib/focus";
+import { daySlots, daysBetween, fmtFocus, focusStats, keyToInstant, periodOf, trendPoints, type FocusRange } from "../lib/focus";
 import { EmptyState, Segmented } from "../ui/ui";
 import { clampN, cx } from "../lib/util";
 
@@ -124,8 +124,10 @@ export function Focus() {
           <EmptyState title="Cannot load focus records" help={st.error} action={<button className="btn" onClick={() => void st.reload(true)}>Try again</button>} />
         ) : !st.data ? (
           <div aria-busy="true" style={{ display: "grid", gap: 8 }}>{[80, 60, 70].map((w, i) => <div key={i} className="skel" style={{ width: `${w}%` }} />)}</div>
-        ) : range === "day" && (view === "trend" || view === "heatmap") ? (
-          <DayTimeline records={records} tz={tz} hour12={settings.clock.hour12} byHour={stats.byHour} now={live ? now : null} w={bodyW} h={bodyH} />
+        ) : range === "day" && view === "trend" ? (
+          <DayTimeline records={records} tz={tz} hour12={settings.clock.hour12} byHour={stats.byHour} dayStart={keyToInstant(period.start, tz).getTime()} now={live ? now : null} w={bodyW} h={bodyH} />
+        ) : range === "day" && view === "heatmap" ? (
+          <DayHeatmap records={records} dayStart={keyToInstant(period.start, tz).getTime()} hour12={settings.clock.hour12} w={bodyW} h={bodyH} />
         ) : view === "trend" ? (
           <Trend range={range} start={period.start} end={period.end} today={today} byDay={stats.byDay} sundayFirst={sundayFirst} w={bodyW} h={bodyH} />
         ) : view === "distribution" ? (
@@ -219,48 +221,117 @@ function Trend({ range, start, end, today, byDay, sundayFirst, w, h }: {
   );
 }
 
+/** Readout that follows the pointer over a chart, shown at once (a native title shows late and small). */
+function HoverTip({ x, y, w, lines }: { x: number; y: number; w: number; lines: string[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [tw, setTw] = useState(160);
+  const text = lines.join("\n");
+  useLayoutEffect(() => { if (ref.current) setTw(ref.current.offsetWidth); }, [text]);
+  const left = clampN(x - tw / 2, 0, Math.max(0, w - tw));
+  return (
+    <div ref={ref} className="focus-hover" role="status" style={{ left, top: y }}>
+      {lines.map((l, i) => <div key={i} className={i === 0 ? "mono" : "ellipsis"}>{l}</div>)}
+    </div>
+  );
+}
+
+/** Pointer position inside an element, in its own pixels; null when outside. */
+function usePointer() {
+  const [p, setP] = useState<{ x: number; y: number } | null>(null);
+  const onMouseMove = (e: MouseEvent<Element>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setP({ x: e.clientX - r.left, y: e.clientY - r.top });
+  };
+  return { p, handlers: { onMouseMove, onMouseLeave: () => setP(null) } };
+}
+
+const hhmm = (ms: number, dayStart: number) => {
+  const m = Math.round((ms - dayStart) / 60_000);
+  return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+const hourLabel = (h: number, hour12: boolean) => hour12 ? `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}` : `${String(h).padStart(2, "0")}:00`;
+
 /** Day view: the day's sessions on a 24-hour line (coloured by task), with focus time per hour below. */
-function DayTimeline({ records, tz, hour12, byHour, now, w, h }: {
-  records: FocusRecord[]; tz: string; hour12: boolean; byHour: number[]; now: number | null; w: number; h: number;
+function DayTimeline({ records, tz, hour12, byHour, dayStart, now, w, h }: {
+  records: FocusRecord[]; tz: string; hour12: boolean; byHour: number[]; dayStart: number; now: number | null; w: number; h: number;
 }) {
+  const { p, handlers } = usePointer();
   if (!records.length) return <EmptyState title="No focus time on this day" help="Focus sessions from TickTick (Pomo or stopwatch) appear here." />;
-  const padL = 4, padR = 4, laneH = 22, axisH = 14;
+  const padL = 4, padR = 4, laneH = 28, axisH = 14;
   const cw = w - padL - padR;
-  const day0 = keyToInstant(dateKeyInZone(new Date(Date.parse(records[0].start)), tz), tz).getTime();
-  const x = (ms: number) => padL + clampN((ms - day0) / 86_400_000, 0, 1) * cw;
+  const x = (ms: number) => padL + clampN((ms - dayStart) / 86_400_000, 0, 1) * cw;
   // Colour by task, in the order the tasks first appear.
   const order = new Map<string, number>();
   for (const r of records) { const k = r.tasks[0]?.id ?? r.tasks[0]?.title ?? ""; if (k && !order.has(k)) order.set(k, order.size); }
   const color = (r: FocusRecord) => { const k = r.tasks[0]?.id ?? r.tasks[0]?.title ?? ""; return k ? TASK_COLORS[order.get(k)! % TASK_COLORS.length] : "var(--role-grey)"; };
   const barsH = Math.max(0, Math.min(140, h - laneH - axisH - 30));
   const every = cw < 360 ? 6 : 3;
+  // Session under the pointer, or the nearest one within 6 px (short sessions are thin).
+  const t = p ? dayStart + ((p.x - padL) / cw) * 86_400_000 : null;
+  const hit = t === null ? null : records.find((r) => Date.parse(r.start) <= t && t < Date.parse(r.end))
+    ?? records.find((r) => Math.min(Math.abs(x(Date.parse(r.start)) - p!.x), Math.abs(x(Date.parse(r.end)) - p!.x)) <= 6) ?? null;
+  const tip = p && t !== null ? (hit
+    ? [`${fmtTime(new Date(hit.start), tz, hour12)}–${fmtTime(new Date(hit.end), tz, hour12)} · ${fmtFocus(hit.seconds, true)}`, hit.tasks.map((k) => k.title).join(", ") || "No task", ...(hit.note ? [hit.note] : [])]
+    : [`${hhmm(clampN(t, dayStart, dayStart + 86_399_000), dayStart)}`, "No focus"]) : null;
   return (
     <div className="focus-day">
-      <svg className="focus-svg" width={w} height={laneH + axisH} viewBox={`0 0 ${w} ${laneH + axisH}`} role="img" aria-label="Focus sessions on this day">
-        <rect x={padL} y={0} width={cw} height={laneH} rx={4} style={{ fill: "var(--raised)" }} />
-        {Array.from({ length: 25 }, (_, i) => i % every === 0 && (
-          <g key={i}>
-            <line x1={padL + (i / 24) * cw} x2={padL + (i / 24) * cw} y1={0} y2={laneH} className="focus-grid" />
-            {i < 24 && <text x={padL + (i / 24) * cw} y={laneH + axisH - 2} textAnchor={i === 0 ? "start" : "middle"} className="focus-axis">{String(i).padStart(2, "0")}</text>}
-          </g>
-        ))}
-        {records.map((r) => {
-          const a = x(Date.parse(r.start)), b = x(Date.parse(r.end));
-          const title = r.tasks.map((t) => t.title).join(", ") || "No task";
-          return (
-            <rect key={r.id} x={a} y={2} width={Math.max(2, b - a)} height={laneH - 4} rx={3} style={{ fill: color(r) }}>
-              <title>{`${fmtTime(new Date(r.start), tz, hour12)}–${fmtTime(new Date(r.end), tz, hour12)} ${title}: ${fmtFocus(r.seconds, true)}`}</title>
-            </rect>
-          );
-        })}
-        {now !== null && <line x1={x(now)} x2={x(now)} y1={0} y2={laneH} style={{ stroke: "var(--role-red)", strokeWidth: 2 }}><title>Now</title></line>}
-      </svg>
+      <div style={{ position: "relative" }} {...handlers}>
+        <svg className="focus-svg" width={w} height={laneH + axisH} viewBox={`0 0 ${w} ${laneH + axisH}`} role="img" aria-label="Focus sessions on this day">
+          <rect x={padL} y={0} width={cw} height={laneH} rx={4} style={{ fill: "var(--raised)" }} />
+          {Array.from({ length: 25 }, (_, i) => i % every === 0 && (
+            <g key={i}>
+              <line x1={padL + (i / 24) * cw} x2={padL + (i / 24) * cw} y1={0} y2={laneH} className="focus-grid" />
+              {i < 24 && <text x={padL + (i / 24) * cw} y={laneH + axisH - 2} textAnchor={i === 0 ? "start" : "middle"} className="focus-axis">{String(i).padStart(2, "0")}</text>}
+            </g>
+          ))}
+          {records.map((r) => {
+            const a = x(Date.parse(r.start)), b = x(Date.parse(r.end));
+            return <rect key={r.id} x={a} y={2} width={Math.max(2, b - a)} height={laneH - 4} rx={3} style={{ fill: color(r), opacity: hit && hit.id !== r.id ? 0.45 : 1 }} />;
+          })}
+          {now !== null && <line x1={x(now)} x2={x(now)} y1={0} y2={laneH} style={{ stroke: "var(--role-red)", strokeWidth: 2 }} />}
+          {p && <line x1={p.x} x2={p.x} y1={0} y2={laneH} className="focus-cursor" pointerEvents="none" />}
+        </svg>
+        {tip && p && <HoverTip x={p.x} y={laneH + axisH + 4} w={w} lines={tip} />}
+      </div>
       {barsH >= 40 && (
         <div>
           <div className="label" style={{ margin: "8px 0 4px" }}>Time per hour</div>
-          <HourBars hours={byHour} w={w} h={barsH} />
+          <HourBars hours={byHour} w={w} h={barsH} hour12={hour12} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** Day heatmap: 24 hours across, six 10-minute rows down; a full cell = 10 focused minutes. */
+function DayHeatmap({ records, dayStart, hour12, w, h }: { records: FocusRecord[]; dayStart: number; hour12: boolean; w: number; h: number }) {
+  const { p, handlers } = usePointer();
+  if (!records.length) return <EmptyState title="No focus time on this day" help="Focus sessions from TickTick (Pomo or stopwatch) appear here." />;
+  const slots = daySlots(records, dayStart, 10);
+  const padL = 30, padT = 4, padB = 34;
+  const cw = (w - padL) / 24, ch = clampN((h - padT - padB) / 6, 10, 44);
+  const gh = padT + 6 * ch;
+  const lv = (s: number) => (s <= 0 ? 0 : clampN(Math.ceil((s / 600) * 4), 1, 4));
+  const hr = p ? Math.floor((p.x - padL) / cw) : -1, row = p ? Math.floor((p.y - padT) / ch) : -1;
+  const inGrid = hr >= 0 && hr < 24 && row >= 0 && row < 6;
+  const hourTotal = inGrid ? slots.slice(hr * 6, hr * 6 + 6).reduce((a, b) => a + b, 0) : 0;
+  const tip = inGrid ? [
+    `${String(hr).padStart(2, "0")}:${row}0–${row === 5 ? String((hr + 1) % 24).padStart(2, "0") + ":00" : `${String(hr).padStart(2, "0")}:${row + 1}0`} · ${fmtFocus(slots[hr * 6 + row], true)}`,
+    `${hourLabel(hr, hour12)} hour: ${fmtFocus(hourTotal, true)}`,
+  ] : null;
+  return (
+    <div style={{ position: "relative" }} {...handlers}>
+      <svg className="focus-svg" width={w} height={gh + padB} viewBox={`0 0 ${w} ${gh + padB}`} role="img" aria-label="Focus time per 10 minutes of this day">
+        {[0, 3].map((r) => <text key={r} x={padL - 4} y={padT + r * ch + ch / 2 + 3} textAnchor="end" className="focus-axis">{`:${r}0`}</text>)}
+        {slots.map((s, i) => {
+          const h0 = Math.floor(i / 6), r = i % 6;
+          return <rect key={i} x={padL + h0 * cw} y={padT + r * ch} width={Math.max(1, cw - 2)} height={Math.max(1, ch - 2)} rx={Math.min(3, cw / 4)}
+            style={{ fill: cellFill(lv(s)), stroke: inGrid && h0 === hr && r === row ? "var(--text)" : "none" }} />;
+        })}
+        {Array.from({ length: 24 }, (_, i) => i % (w < 400 ? 6 : 3) === 0 && <text key={i} x={padL + i * cw} y={gh + 11} className="focus-axis">{String(i).padStart(2, "0")}</text>)}
+        <Legend x={w - 150} y={gh + 18} less="0" more="10 min" />
+      </svg>
+      {tip && p && <HoverTip x={p.x} y={Math.min(p.y + 14, gh)} w={w} lines={tip} />}
     </div>
   );
 }
@@ -317,23 +388,28 @@ function Distribution({ stats, w, h }: { stats: ReturnType<typeof focusStats>; w
   );
 }
 
-function HourBars({ hours, w, h }: { hours: number[]; w: number; h: number }) {
+function HourBars({ hours, w, h, hour12 = false }: { hours: number[]; w: number; h: number; hour12?: boolean }) {
+  const { p, handlers } = usePointer();
   const top = Math.max(1, ...hours);
   const padB = 14, bw = w / 24;
+  const hi = p ? Math.floor(p.x / bw) : -1;
+  const ok = hi >= 0 && hi < 24;
   return (
-    <svg className="focus-svg" width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Focus time by hour of day">
-      {hours.map((s, i) => {
-        const bh = ((h - padB - 2) * s) / top;
-        return (
-          <g key={i}>
-            <rect x={i * bw + 1} y={h - padB - bh} width={Math.max(1, bw - 2)} height={Math.max(s ? 1 : 0, bh)} rx={2} style={{ fill: ACCENT, opacity: 0.85 }}>
-              <title>{`${String(i).padStart(2, "0")}:00: ${fmtFocus(s, true)}`}</title>
-            </rect>
-            {i % (w < 360 ? 6 : 3) === 0 && <text x={i * bw + bw / 2} y={h - 2} textAnchor="middle" className="focus-axis">{String(i).padStart(2, "0")}</text>}
-          </g>
-        );
-      })}
-    </svg>
+    <div style={{ position: "relative" }} {...handlers}>
+      <svg className="focus-svg" width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Focus time by hour of day">
+        {ok && <rect x={hi * bw} y={0} width={bw} height={h - padB} rx={3} style={{ fill: "var(--raised)" }} />}
+        {hours.map((s, i) => {
+          const bh = ((h - padB - 2) * s) / top;
+          return (
+            <g key={i}>
+              <rect x={i * bw + 1} y={h - padB - bh} width={Math.max(1, bw - 2)} height={Math.max(s ? 1 : 0, bh)} rx={2} style={{ fill: ACCENT, opacity: ok && i !== hi ? 0.55 : 0.9 }} />
+              {i % (w < 360 ? 6 : 3) === 0 && <text x={i * bw + bw / 2} y={h - 2} textAnchor="middle" className="focus-axis">{String(i).padStart(2, "0")}</text>}
+            </g>
+          );
+        })}
+      </svg>
+      {ok && p && <HoverTip x={hi * bw + bw / 2} y={0} w={w} lines={[`${hourLabel(hi, hour12)} · ${fmtFocus(hours[hi], true)}`]} />}
+    </div>
   );
 }
 
@@ -345,6 +421,7 @@ const LEVEL_MIX = [0, 28, 50, 74, 100];
 const cellFill = (lv: number) => (lv ? `color-mix(in srgb, ${ACCENT} ${LEVEL_MIX[lv]}%, var(--raised))` : "var(--raised)");
 
 function YearHeatmap({ start, end, byDay, sundayFirst, w, h }: { start: string; end: string; byDay: Map<string, number>; sundayFirst: boolean; w: number; h: number }) {
+  const { p, handlers } = usePointer();
   const wd = new Date(`${start}T12:00:00Z`).getUTCDay();
   const lead = sundayFirst ? wd : (wd + 6) % 7;
   const first = addDaysToKey(start, -lead);
@@ -356,56 +433,69 @@ function YearHeatmap({ start, end, byDay, sundayFirst, w, h }: { start: string; 
   const names = sundayFirst ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const cells = [];
   const months: { x: number; label: string }[] = [];
+  const hw = p ? Math.floor((p.x - padL) / cell) : -1, hd = p ? Math.floor((p.y - padT) / cell) : -1;
+  const hkRaw = hw >= 0 && hw < weeks && hd >= 0 && hd < 7 ? addDaysToKey(first, hw * 7 + hd) : null;
+  const hk = hkRaw && hkRaw >= start && hkRaw < end ? hkRaw : null;
   for (let wk = 0; wk < weeks; wk++) {
     for (let d = 0; d < 7; d++) {
       const k = addDaysToKey(first, wk * 7 + d);
       if (k < start || k >= end) continue;
       if (k.slice(8) === "01") months.push({ x: padL + wk * cell, label: fmtDay(k, { month: "short" }) });
       const s = byDay.get(k) ?? 0;
-      cells.push(<rect key={k} x={padL + wk * cell} y={padT + d * cell} width={cell - gap} height={cell - gap} rx={Math.min(3, cell / 4)} style={{ fill: cellFill(level(s, max)) }}><title>{`${fmtDay(k, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}: ${fmtFocus(s, true)}`}</title></rect>);
+      cells.push(<rect key={k} x={padL + wk * cell} y={padT + d * cell} width={cell - gap} height={cell - gap} rx={Math.min(3, cell / 4)}
+        style={{ fill: cellFill(level(s, max)), stroke: hk === k ? "var(--text)" : "none" }} />);
     }
   }
   const gh = padT + 7 * cell;
   return (
+    <div style={{ position: "relative" }} {...handlers}>
     <svg className="focus-svg" width={w} height={Math.min(h, gh + 18)} viewBox={`0 0 ${w} ${Math.min(h, gh + 18)}`} role="img" aria-label="Focus time per day of the year">
       {months.map((m, i) => (cell * 4 >= 24 || i % 2 === 0) && <text key={m.label} x={m.x} y={10} className="focus-axis">{m.label}</text>)}
       {[0, 2, 4].map((d) => <text key={d} x={padL - 4} y={padT + d * cell + cell * 0.75} textAnchor="end" className="focus-axis">{names[d]}</text>)}
       {cells}
       <Legend x={w - 120} y={gh + 4} />
     </svg>
+    {hk && p && <HoverTip x={padL + hw * cell + cell / 2} y={padT + (hd + 1) * cell + 2} w={w} lines={[`${fmtDay(hk, { weekday: "short", month: "short", day: "numeric" })} · ${fmtFocus(byDay.get(hk) ?? 0, true)}`]} />}
+    </div>
   );
 }
 
 function HourHeatmap({ grid, sundayFirst, w, h }: { grid: number[][]; sundayFirst: boolean; w: number; h: number }) {
+  const { p, handlers } = usePointer();
   const padL = 30, padT = 4, padB = 32;
   const cw = (w - padL) / 24, chh = clampN((h - padT - padB) / 7, 8, 40);
   const max = Math.max(0, ...grid.flat());
   const names = sundayFirst ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const gh = padT + 7 * chh;
+  const hh = p ? Math.floor((p.x - padL) / cw) : -1, hd = p ? Math.floor((p.y - padT) / chh) : -1;
+  const ok = hh >= 0 && hh < 24 && hd >= 0 && hd < 7;
   return (
+    <div style={{ position: "relative" }} {...handlers}>
     <svg className="focus-svg" width={w} height={gh + padB} viewBox={`0 0 ${w} ${gh + padB}`} role="img" aria-label="Focus time by weekday and hour">
       {grid.map((row, d) => (
         <g key={d}>
           <text x={padL - 4} y={padT + d * chh + chh / 2 + 3} textAnchor="end" className="focus-axis">{names[d]}</text>
           {row.map((s, hr) => (
-            <rect key={hr} x={padL + hr * cw} y={padT + d * chh} width={Math.max(1, cw - 2)} height={Math.max(1, chh - 2)} rx={Math.min(3, cw / 4)} style={{ fill: cellFill(level(s, max)) }}>
-              <title>{`${names[d]} ${String(hr).padStart(2, "0")}:00: ${fmtFocus(s, true)}`}</title>
-            </rect>
+            <rect key={hr} x={padL + hr * cw} y={padT + d * chh} width={Math.max(1, cw - 2)} height={Math.max(1, chh - 2)} rx={Math.min(3, cw / 4)}
+              style={{ fill: cellFill(level(s, max)), stroke: ok && hd === d && hh === hr ? "var(--text)" : "none" }} />
           ))}
         </g>
       ))}
       {Array.from({ length: 24 }, (_, hr) => hr % (w < 400 ? 6 : 3) === 0 && <text key={hr} x={padL + hr * cw} y={gh + 11} className="focus-axis">{String(hr).padStart(2, "0")}</text>)}
       <Legend x={w - 120} y={gh + 18} />
     </svg>
+    {ok && p && <HoverTip x={padL + hh * cw + cw / 2} y={padT + (hd + 1) * chh + 2} w={w} lines={[`${names[hd]} ${String(hh).padStart(2, "0")}:00–${String((hh + 1) % 24).padStart(2, "0")}:00 · ${fmtFocus(grid[hd][hh], true)}`]} />}
+    </div>
   );
 }
 
-function Legend({ x, y }: { x: number; y: number }) {
+function Legend({ x, y, less = "Less", more = "More" }: { x: number; y: number; less?: string; more?: string }) {
+  const lw = less.length * 6 + 6;
   return (
     <g>
-      <text x={x} y={y + 9} className="focus-axis">Less</text>
+      <text x={x + 28 - lw} y={y + 9} className="focus-axis">{less}</text>
       {[0, 1, 2, 3, 4].map((lv) => <rect key={lv} x={x + 28 + lv * 13} y={y} width={10} height={10} rx={2} style={{ fill: cellFill(lv) }} />)}
-      <text x={x + 28 + 5 * 13 + 2} y={y + 9} className="focus-axis">More</text>
+      <text x={x + 28 + 5 * 13 + 2} y={y + 9} className="focus-axis">{more}</text>
     </g>
   );
 }
