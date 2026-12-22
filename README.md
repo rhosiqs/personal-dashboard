@@ -21,6 +21,30 @@ The screenshots use made-up sample data.
 
 <p align="center"><img src="docs/screenshots/dashboard-phone.png" alt="Dashboard on a phone" width="320"></p>
 
+## Requirements
+
+| Needed | Why |
+| --- | --- |
+| **A server you run yourself** (required) | An always-on Linux machine (a home server, NAS, mini PC or VPS). The dashboard and every piece of its data live there; there is no hosted version. |
+| **Tailscale** (required) | Installed on the server and on every device that opens the dashboard. The dashboard is published only to your tailnet with `tailscale serve`; it is not built to face the public internet, and the MCP endpoint refuses anything that does not come from a Tailscale address. |
+| **Docker with Compose** (required) | The app runs as one container built from this repository (`docker compose up -d --build`). |
+| A current browser | Desktop, tablet or phone. The browser stores nothing; all state is on the server. |
+| A TickTick account (optional) | Only for the Tasks and Focus widgets. |
+| One or more iCal feed addresses (optional) | Only for the Calendar and Month widgets and the Clock's "Next" line. |
+
+Everything else (Clock, World clock, Timer, Stopwatch, Sticky notes, Notebook, Journal, Project status, Quick links, Server status) works with no outside service.
+
+## Third-party services
+
+| Service | How it connects | What the dashboard can do | What you set up |
+| --- | --- | --- | --- |
+| **Calendars (iCal)** | The server downloads each calendar's iCal (`.ics`) address over `https://` (`webcal://` is accepted and fetched as `https://`), caches it for 10 minutes, and expands recurring events. Any service that gives an iCal address works, for example Google Calendar's *Secret address in iCal format*. | **Read only.** Events appear in Calendar, Month and the Clock's next-event line; nothing is ever written back. | Paste each address in Settings → Calendar sources (Test, then Save). The addresses are stored server-side in `data/secrets.json` and never sent back to the browser. |
+| **TickTick** | The official [TickTick Open API](https://developer.ticktick.com/docs#/openapi) with OAuth 2.0 (scope `tasks:read tasks:write`), called from the server only. | **Read and write tasks** in the Tasks widget: list, create, edit, complete, reopen, delete and move between lists. **Read focus time** (Pomo and stopwatch sessions) in the Focus widget. | Create an app at developer.ticktick.com → Manage Apps to get a **client ID** and **client secret**, and set its OAuth **redirect URL** to `<dashboard URL>/api/ticktick/auth/callback`. Enter the ID and secret in Settings → TickTick, then Connect TickTick to sign in. |
+
+The Focus widget uses the same TickTick connection and token as Tasks (the Open API's `GET /open/v1/focus`); there is no separate or unofficial login. TickTick documents that endpoint only briefly, so the dashboard works out focused time from each session's start, end and pause times. See [TickTick: where the build differs](#ticktick-where-the-build-differs-from-the-specs-assumptions) for the other gaps in the Open API.
+
+Quick links fetch a page's title and icon from the page itself, only when you add the link or press Fetch.
+
 ## Run it on the server
 
 Needs Docker with Compose, and Tailscale on the host.
