@@ -91,6 +91,17 @@ test("Focus: week, month and year curves, distribution, heatmap and sessions fro
   await expect(w.locator(".focus-hover")).toContainText("09:00–09:10");
   await expect(w.locator(".focus-hover")).toContainText("09:00 hour: 25m");
   await shot("day-heatmap");
+  // With a text size other than 100 % (CSS zoom on the widget body) the readout still names the hour under the pointer.
+  for (const zoom of ["1.5", "0.8"]) {
+    await w.locator(".w-body").evaluate((el, z) => { (el as HTMLElement).style.zoom = z; }, zoom);
+    const zb = (await heat.boundingBox())!;
+    const zcw = (zb.width - 30 * Number(zoom)) / 24;
+    await page.mouse.move(zb.x + 30 * Number(zoom) + 14 * zcw + zcw / 2, zb.y + 4 * Number(zoom) + 2);
+    await expect(w.locator(".focus-hover")).toContainText("14:00 hour: 50m");
+    await page.mouse.move(zb.x + 30 * Number(zoom) + 9 * zcw + zcw / 2, zb.y + 4 * Number(zoom) + 2);
+    await expect(w.locator(".focus-hover")).toContainText("09:00 hour: 25m");
+  }
+  await w.locator(".w-body").evaluate((el) => { (el as HTMLElement).style.zoom = ""; });
   await page.mouse.move(0, 0);
   await w.getByRole("group", { name: "Period" }).getByRole("button", { name: "Week" }).click();
   await w.getByRole("button", { name: "Previous week" }).click();

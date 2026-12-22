@@ -235,12 +235,15 @@ function HoverTip({ x, y, w, lines }: { x: number; y: number; w: number; lines: 
   );
 }
 
-/** Pointer position inside an element, in its own pixels; null when outside. */
+/** Pointer position inside an element, in its own (unzoomed) pixels; null when outside. */
 function usePointer() {
   const [p, setP] = useState<{ x: number; y: number } | null>(null);
-  const onMouseMove = (e: MouseEvent<Element>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    setP({ x: e.clientX - r.left, y: e.clientY - r.top });
+  const onMouseMove = (e: MouseEvent<HTMLElement>) => {
+    // The widget body may be zoomed (text size): the pointer and the bounding box are in screen pixels,
+    // the chart in the element's own pixels. Scale by their ratio.
+    const el = e.currentTarget, r = el.getBoundingClientRect();
+    const sx = r.width ? el.clientWidth / r.width : 1, sy = r.height ? el.clientHeight / r.height : 1;
+    setP({ x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy });
   };
   return { p, handlers: { onMouseMove, onMouseLeave: () => setP(null) } };
 }
