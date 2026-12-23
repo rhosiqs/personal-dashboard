@@ -12,7 +12,10 @@ import { store, useDoc } from "../lib/store";
 import { Confirm, Popover, Segmented, Switch } from "../ui/ui";
 import { copyText, cx } from "../lib/util";
 import { linkProps, navigate, useLocation } from "./router";
+import { ColorField } from "../ui/ColorField";
+import { NumberField } from "../ui/NumberField";
 import { PercentInput } from "../ui/PercentInput";
+import { Select } from "../ui/Select";
 import { quadrantRole } from "../widgets/Tasks";
 import { SaveIndicator } from "./Header";
 
@@ -80,9 +83,7 @@ function General() {
   return (
     <Card title="General">
       <Row label="Timezone" help="Used by Clock, Calendar and Tasks.">
-        <select className="select" style={{ width: 260 }} value={s.timezone} onChange={(e) => setS((d) => { d.timezone = e.target.value; })}>
-          {zones.map((z) => <option key={z} value={z}>{z}</option>)}
-        </select>
+        <Select label="Timezone" searchable style={{ width: 260 }} value={s.timezone} onChange={(z) => setS((d) => { d.timezone = z; })} options={zones.map((z) => ({ value: z, label: z }))} />
       </Row>
       <Row label="Theme">
         <Segmented label="Theme" value={s.theme} onChange={(v) => setS((d) => { d.theme = v; })}
@@ -125,12 +126,10 @@ function HexInput({ value, onChange }: { value: string; onChange: (c: CalendarCo
   const commit = () => { if (text.trim() && ok) onChange(norm(text).toLowerCase() as CalendarColor); };
   return (
     <span className="row" style={{ gap: 4 }}>
-      <span className="swatch20" style={{ background: ok ? norm(text) : "transparent", border: "1px solid var(--line)" }} aria-hidden />
+      <ColorField label="Pick a colour" value={ok ? norm(text) : undefined} onChange={(c) => { setText(c); onChange(c as CalendarColor); }} />
       <input className="input mono" style={{ width: 96 }} placeholder="#1A73E8" aria-label="HEX colour" aria-invalid={!!text.trim() && !ok} value={text} maxLength={7}
         onChange={(e) => { setText(e.target.value); const n = norm(e.target.value); if (/^#[0-9a-f]{6}$/i.test(n)) onChange(n.toLowerCase() as CalendarColor); }}
         onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />
-      <input type="color" aria-label="Pick a colour" value={ok ? norm(text) : "#1a73e8"} style={{ width: 28, height: 28, padding: 0, border: 0, background: "transparent" }}
-        onChange={(e) => { setText(e.target.value); onChange(e.target.value.toLowerCase() as CalendarColor); }} />
     </span>
   );
 }
@@ -138,11 +137,11 @@ function HexInput({ value, onChange }: { value: string; onChange: (c: CalendarCo
 function Swatches({ value, onChange, feed }: { value: CalendarColor; onChange: (c: CalendarColor) => void; feed?: string }) {
   return (
     <div className="row" style={{ flexWrap: "wrap", gap: 6 }} role="group" aria-label="Colour">
-      <button type="button" className={cx("btn small", value === "feed" && "primary")} aria-pressed={value === "feed"} title="Use the colour the calendar itself declares" onClick={() => onChange("feed")}>
+      <button type="button" className={cx("btn small", value === "feed" && "primary")} aria-pressed={value === "feed"} data-tip="Use the colour the calendar itself declares" onClick={() => onChange("feed")}>
         {feed && <span className="dot" style={{ background: feed, width: 8, height: 8 }} aria-hidden />}From calendar
       </button>
       {sourceColors.map((c) => (
-        <button key={c} type="button" className={cx("swatch-btn", value === c && "sel")} aria-pressed={value === c} aria-label={c} title={c} style={{ background: `var(--source-${c})` }} onClick={() => onChange(c)}>
+        <button key={c} type="button" className={cx("swatch-btn", value === c && "sel")} aria-pressed={value === c} aria-label={c} data-tip={c} style={{ background: `var(--source-${c})` }} onClick={() => onChange(c)}>
           {value === c && <Check size={12} color="var(--ink)" />}
         </button>
       ))}
@@ -204,7 +203,7 @@ function CalendarSources() {
             onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (overId !== s.id) setOverId(s.id); }}
             onDrop={(e) => { e.preventDefault(); void dropOn(s.id); }}>
             <div className="row" style={{ alignItems: "flex-start", minWidth: 0 }}>
-              {settings.calendarSources.length > 1 && <span className="src-grip" title="Drag to reorder" aria-hidden><GripVertical size={14} /></span>}
+              {settings.calendarSources.length > 1 && <span className="src-grip" data-tip="Drag to reorder" aria-hidden><GripVertical size={14} /></span>}
               <span className="swatch20" style={{ background: sourceColorVar(s.id) }} aria-hidden />
               <div style={{ minWidth: 0 }}>
                 <div>{s.label}</div>
@@ -390,7 +389,7 @@ function RuleRow({ index, rule, projects }: { index: number; rule: MatrixRule; p
                   </button>
                 ))}
                 {rule.due === "within_days" && <label className="row" style={{ padding: "4px 10px", fontSize: 13 }}>N =
-                  <input className="input mono" type="number" min={0} max={365} style={{ width: 80 }} value={rule.withinDays ?? 7} onChange={(e) => upd((r) => { r.withinDays = Math.max(0, Math.min(365, Number(e.target.value) || 0)); })} />days</label>}
+                  <NumberField min={0} max={365} style={{ width: 80 }} value={rule.withinDays ?? 7} onChange={(n) => upd((r) => { r.withinDays = n; })} />days</label>}
               </div>}
             </Popover>
           )}
@@ -537,7 +536,7 @@ function Backup() {
       <Card title="Export">
         <div className="row" style={{ flexWrap: "wrap", alignItems: "stretch" }}>
           <a className="btn primary" href="/api/export" download><Download size={14} />Export backup</a>
-          <a className="btn" href="/api/export?secrets=0" download title="No tokens, TickTick ID/secret, calendar URLs or login hash"><Download size={14} />Export without secrets</a>
+          <a className="btn" href="/api/export?secrets=0" download data-tip="No tokens, TickTick ID/secret, calendar URLs or login hash"><Download size={14} />Export without secrets</a>
           <div className="banner warn grow" style={{ minWidth: 260 }}><Lock size={16} /><span>{info?.warning ?? "This file contains secrets. Anyone who has it can read your calendars and change your TickTick tasks. Keep it private."}</span></div>
         </div>
         <div className="caption" style={{ marginTop: 8 }}>Every setting, all data and all secrets (calendar addresses, TickTick credentials and token, login hash). Live tasks and events stay in TickTick and Google.</div>

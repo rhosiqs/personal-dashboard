@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
+import { Combo } from "./Select";
 
 /** A percentage typed in directly (e.g. 125), applied on Enter or blur; out-of-range values are clamped. */
 export function PercentInput({ value, min, max, onChange, label, presets }: {
@@ -14,14 +15,15 @@ export function PercentInput({ value, min, max, onChange, label, presets }: {
     setText(String(c));
     if (c !== pct) onChange(c / 100);
   };
-  const listId = `pct-${label.replace(/\W+/g, "-").toLowerCase()}`;
+  const onEnter = (e: KeyboardEvent<HTMLInputElement>) => { e.preventDefault(); commit(); };
   return (
     <span className="row" style={{ gap: 4 }}>
-      <input className="input mono" type="number" inputMode="numeric" min={min * 100} max={max * 100} step={1} aria-label={label} list={presets ? listId : undefined}
-        style={{ width: 84 }} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => commit()}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />
+      {presets
+        ? <Combo text={text} onText={setText} value={String(pct)} options={presets.map((p) => ({ value: String(p), label: `${p}%` }))} onPick={commit}
+            onEnter={onEnter} onBlur={() => commit()} inputMode="numeric" aria-label={label} wrapStyle={{ width: 84 }} />
+        : <input className="input mono" inputMode="numeric" aria-label={label} style={{ width: 64 }} value={text} onChange={(e) => setText(e.target.value)}
+            onBlur={() => commit()} onKeyDown={(e) => { if (e.key === "Enter") onEnter(e); }} />}
       <span className="caption">%</span>
-      {presets && <datalist id={listId}>{presets.map((p) => <option key={p} value={p} />)}</datalist>}
     </span>
   );
 }

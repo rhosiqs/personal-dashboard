@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { focusables, placeNear, useLayer } from "./popup";
 
 export function Segmented<T extends string>({ value, options, onChange, label }: {
   value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string;
@@ -30,12 +31,11 @@ export function Popover({ onClose, children, style, className, label, float, anc
   const ref = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
+  useLayer(onClose);
   useEffect(() => {
     const down = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
     const t = setTimeout(() => document.addEventListener("pointerdown", down), 0);
-    document.addEventListener("keydown", key, true);
-    return () => { clearTimeout(t); document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key, true); };
+    return () => { clearTimeout(t); document.removeEventListener("pointerdown", down); };
   }, [onClose]);
   useLayoutEffect(() => {
     if (!float) return;
@@ -44,16 +44,7 @@ export function Popover({ onClose, children, style, className, label, float, anc
       const el = ref.current;
       if (!at || !el) return;
       const a = at.getBoundingClientRect();
-      const vw = document.documentElement.clientWidth, vh = window.innerHeight;
-      const w = el.offsetWidth, h = el.scrollHeight;
-      const preferRight = style?.right !== undefined;
-      let left = preferRight ? a.right - w : a.left;
-      left = Math.max(8, Math.min(left, vw - w - 8));
-      const below = vh - a.bottom - 12, above = a.top - 12;
-      const goUp = h > below && above > below;
-      const maxHeight = Math.max(120, goUp ? above : below);
-      const top = goUp ? Math.max(8, a.top - 4 - Math.min(h, maxHeight)) : a.bottom + 4;
-      setPos({ left, top, maxHeight });
+      setPos(placeNear(a, el.offsetWidth, el.scrollHeight, style?.right !== undefined));
     };
     place();
     window.addEventListener("resize", place);
@@ -82,26 +73,21 @@ export function Dialog({ title, children, footer, onClose, role = "dialog", widt
   title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; role?: "dialog" | "alertdialog"; width?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  // Keep the latest onClose without re-running the focus effect on every render (that re-focused the
-  // first field and re-selected its text on each keystroke).
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const onTop = useLayer(onClose);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const el = ref.current!;
-    const focusables = () => Array.from(el.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).filter((x) => !x.hasAttribute("disabled"));
-    (el.querySelector<HTMLElement>("[data-autofocus]") ?? focusables()[0])?.focus();
+    (el.querySelector<HTMLElement>("[data-autofocus]") ?? focusables(el)[0])?.focus();
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); closeRef.current(); }
-      if (e.key === "Tab") {
-        const f = focusables(); if (!f.length) return;
+      if (e.key === "Tab" && onTop()) {
+        const f = focusables(el); if (!f.length) return;
         if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
         else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
       }
     };
     document.addEventListener("keydown", key, true);
     return () => { document.removeEventListener("keydown", key, true); prev?.focus?.(); };
-  }, []);
+  }, [onTop]);
   return createPortal(
     <div className="scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={ref} className="dialog" role={role} aria-modal="true" aria-label={title} style={width ? { width: `min(${width}px, 100%)` } : undefined}

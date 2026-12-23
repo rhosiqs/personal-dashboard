@@ -7,6 +7,7 @@ import { useNow } from "../lib/useNow";
 import { alerted, askNotificationPermission, chime, notify, primeAudio, putStopwatch, putTimer, useTimerSync } from "../lib/timers";
 import { fmtDuration, fmtTime } from "../lib/time";
 import { Popover } from "../ui/ui";
+import { NumberField } from "../ui/NumberField";
 import { clampN, copyText, cx, fitDigits } from "../lib/util";
 import { store } from "../lib/store";
 
@@ -87,7 +88,7 @@ export function Timer() {
     <div className={cx("timer-body", ringing && "ringing")} style={{ height: "100%", display: "flex", flexDirection: "column", justifyContent: fullscreen ? "center" : "flex-start", alignItems: "center", textAlign: "center", padding: compact ? "0 10px 8px" : "0 12px 10px", gap: 6, minWidth: 0, position: "relative" }}>
       {!compact && statusWord && <span className="label" style={{ position: "absolute", top: 2, right: 12, color: running || ringing ? (ringing ? "var(--ink)" : "var(--amber)") : undefined }}>{statusWord}</span>}
       <div className="row" style={{ alignItems: "baseline", justifyContent: "center", width: "100%" }}>
-        <button className="digits mono" data-digits style={{ fontSize: size, lineHeight: 1.1 }} onClick={() => !running && setCustom(true)} aria-label={`Remaining ${fmtDuration(Math.max(0, remaining))}. ${running ? "" : "Click to set a custom time."}`} title={running ? undefined : "Set a custom time"}>
+        <button className="digits mono" data-digits style={{ fontSize: size, lineHeight: 1.1 }} onClick={() => !running && setCustom(true)} aria-label={`Remaining ${fmtDuration(Math.max(0, remaining))}. ${running ? "" : "Click to set a custom time."}`} data-tip={running ? undefined : "Set a custom time"}>
           {shown.slice(0, -3)}<span className="secs">{shown.slice(-3)}</span>
         </button>
       </div>
@@ -116,7 +117,7 @@ export function Timer() {
                 )}
               </span>
             )}
-            {!tiny && <button className="icon-btn sm" aria-label="Reset timer" title="Reset" onClick={reset}><RotateCcw size={16} /></button>}
+            {!tiny && <button className="icon-btn sm" aria-label="Reset timer" data-tip="Reset" onClick={reset}><RotateCcw size={16} /></button>}
             {showChips && <button className="btn small" onClick={plus1} aria-label="Add one minute">+1</button>}
             {running ? <PrimaryBtn icon={iconOnly} label="Pause" onClick={pause}><Pause size={16} /></PrimaryBtn>
               : state.status === "paused" ? <PrimaryBtn icon={iconOnly} label="Resume" onClick={resume}><Play size={16} /></PrimaryBtn>
@@ -132,7 +133,7 @@ export function Timer() {
 /** Main action: a text button, or an icon button with the same accessible name when the widget is narrow. */
 function PrimaryBtn({ icon, label, onClick, disabled, children, plain }: { icon: boolean; label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode; plain?: boolean }) {
   return icon
-    ? <button className={cx("icon-btn sm", !plain && "primary-icon")} aria-label={label} title={label} onClick={onClick} disabled={disabled}>{children}</button>
+    ? <button className={cx("icon-btn sm", !plain && "primary-icon")} aria-label={label} data-tip={label} onClick={onClick} disabled={disabled}>{children}</button>
     : <button className={cx("btn small", !plain && "primary")} onClick={onClick} disabled={disabled}>{label}</button>;
 }
 
@@ -151,12 +152,12 @@ function CustomTime({ initial, onSet, onClose }: { initial: number; onSet: (ms: 
   const [s, setS] = useState(Math.floor((initial % 60_000) / 1000));
   const ms = ((h * 60 + m) * 60 + s) * 1000;
   const num = (v: number, set: (n: number) => void, label: string, max: number) => (
-    <label className="field" style={{ width: 56 }}><span>{label}</span>
-      <input className="input mono" type="number" min={0} max={max} value={v} onChange={(e) => set(Math.max(0, Math.min(max, Number(e.target.value) || 0)))} onKeyDown={(e) => { if (e.key === "Enter" && ms > 0) onSet(ms); }} />
+    <label className="field" style={{ width: 64 }}><span>{label}</span>
+      <NumberField min={0} max={max} value={v} onChange={set} onKeyDown={(e) => { if (e.key === "Enter" && ms > 0) onSet(ms); }} />
     </label>
   );
   return (
-    <Popover float onClose={onClose} style={{ width: 220 }} label="Custom time">
+    <Popover float onClose={onClose} style={{ width: 236 }} label="Custom time">
       <div className="row" style={{ alignItems: "flex-end" }}>{num(h, setH, "h", 99)}{num(m, setM, "m", 59)}{num(s, setS, "s", 59)}</div>
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 8 }}>
         <button className="btn small" onClick={onClose}>Cancel</button>
@@ -256,7 +257,7 @@ export function Stopwatch() {
             </Popover>
           )}
         </span>
-        {!tiny && <button className="icon-btn sm" aria-label="Reset stopwatch" title="Reset" onClick={reset}><RotateCcw size={16} /></button>}
+        {!tiny && <button className="icon-btn sm" aria-label="Reset stopwatch" data-tip="Reset" onClick={reset}><RotateCcw size={16} /></button>}
         <PrimaryBtn icon={iconOnly} plain label="Lap" onClick={lap} disabled={!running}><Flag size={16} /></PrimaryBtn>
         {running ? <PrimaryBtn icon={iconOnly} label="Pause" onClick={pause}><Pause size={16} /></PrimaryBtn>
           : state.status === "paused" ? <PrimaryBtn icon={iconOnly} label="Resume" onClick={resume}><Play size={16} /></PrimaryBtn>

@@ -43,7 +43,7 @@ test("any widget can be added again; each copy keeps its own data; removing a co
   expect(j.entries.find((e: { body: string }) => e.body === "only in the second journal").widgetId).toBe(extra.id);
 
   // Remove the copy: a confirm, then its entries go too.
-  await second.locator('button[title="Settings"]').click();
+  await second.locator('button[data-tip="Settings"]').click();
   await page.getByRole("button", { name: "Remove widget" }).click();
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(second).toHaveCount(0);
@@ -59,7 +59,7 @@ test("World clock: added from the menu, shows its cities centred, a city can be 
   const wc = page.locator('[data-wid^="worldclock-"]');
   await wc.scrollIntoViewIfNeeded();
   await expect(wc.locator("[data-zone]")).toHaveCount(3);
-  await wc.locator('button[title="Settings"]').click();
+  await wc.locator('button[data-tip="Settings"]').click();
   await page.getByLabel("Add a city or time zone").fill("Europe/Paris");
   await page.getByLabel("Add a city or time zone").press("Enter");
   await page.keyboard.press("Escape");

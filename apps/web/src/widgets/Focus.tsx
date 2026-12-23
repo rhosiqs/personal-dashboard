@@ -103,11 +103,11 @@ export function Focus() {
       <div className="row focus-bar">
         <Segmented label="Period" value={range} onChange={(v) => setConfig({ range: v })}
           options={[{ value: "day", label: narrow ? "D" : "Day" }, { value: "week", label: narrow ? "W" : "Week" }, { value: "month", label: narrow ? "M" : "Month" }, { value: "year", label: narrow ? "Y" : "Year" }]} />
-        <span className="mono grow ellipsis focus-period" title={period.label}>{period.label}</span>
+        <span className="mono grow ellipsis focus-period" data-tip={period.label}>{period.label}</span>
         {offset !== 0 && <button className="btn small" onClick={() => setOffset(0)}>{range === "day" ? "Today" : range === "week" ? "This week" : range === "month" ? "This month" : "This year"}</button>}
         <button className="icon-btn sm" aria-label={`Previous ${range}`} onClick={() => setOffset((o) => o - 1)}><ChevronLeft size={16} /></button>
         <button className="icon-btn sm" aria-label={`Next ${range}`} disabled={live} onClick={() => setOffset((o) => o + 1)}><ChevronRight size={16} /></button>
-        <button className="icon-btn sm" aria-label="Refresh from TickTick" title={st.data?.syncedAt ? `Synced ${fmtTime(new Date(st.data.syncedAt), tz, settings.clock.hour12)}` : "Refresh"}
+        <button className="icon-btn sm" aria-label="Refresh from TickTick" data-tip={st.data?.syncedAt ? `Synced ${fmtTime(new Date(st.data.syncedAt), tz, settings.clock.hour12)}` : "Refresh"}
           onClick={() => void st.reload(true)}><RefreshCw size={14} className={cx(st.loading && "spin")} /></button>
       </div>
       <div className="row focus-stats" aria-label="Totals">
@@ -372,7 +372,7 @@ function Distribution({ stats, w, h }: { stats: ReturnType<typeof focusStats>; w
           const color = t.key === "" || t.key === "__other" ? "var(--role-grey)" : TASK_COLORS[i % TASK_COLORS.length];
           const pct = Math.round((100 * t.seconds) / stats.total);
           return (
-            <div role="listitem" key={t.key} className="focus-task" title={`${t.title}${t.projectName ? ` (${t.projectName})` : ""}: ${fmtFocus(t.seconds, true)}, ${pct}%`}>
+            <div role="listitem" key={t.key} className="focus-task" data-tip={`${t.title}${t.projectName ? ` (${t.projectName})` : ""}: ${fmtFocus(t.seconds, true)}, ${pct}%`}>
               <span className={cx("ellipsis", t.key === "" && "c-grey")}>{t.title}</span>
               <span className="focus-track"><span style={{ width: `${(100 * t.seconds) / top}%`, background: color }} /></span>
               <span className="mono focus-num">{fmtFocus(t.seconds)}</span>
@@ -518,10 +518,10 @@ function Sessions({ records, tz, hour12 }: { records: FocusRecord[]; tz: string;
               <span className={cx("focus-kind", r.kind)}>{r.kind === "pomodoro" ? "Pomo" : "Stopwatch"}</span>
               <span className="mono focus-num">{fmtFocus(r.seconds, true)}</span>
             </div>
-            <div className="ellipsis" style={{ fontSize: 13 }} title={r.tasks.map((t) => t.title).join(", ")}>
+            <div className="ellipsis" style={{ fontSize: 13 }} data-tip={r.tasks.map((t) => t.title).join(", ")}>
               {r.tasks.length ? r.tasks.map((t) => t.title).join(", ") : <span className="c-grey">No task</span>}
             </div>
-            {r.note && <div className="caption ellipsis" title={r.note}>{r.note}</div>}
+            {r.note && <div className="caption ellipsis" data-tip={r.note}>{r.note}</div>}
           </div>
         );
       })}

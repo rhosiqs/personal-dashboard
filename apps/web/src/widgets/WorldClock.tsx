@@ -5,6 +5,7 @@ import { useDoc } from "../lib/store";
 import { useNow } from "../lib/useNow";
 import { dateKeyInZone } from "../lib/time";
 import { clampN, fitDigits } from "../lib/util";
+import { Combo } from "../ui/Select";
 
 export type Zone = { tz: string; label: string };
 const fallbackZones: Zone[] = [{ tz: "America/New_York", label: "New York" }, { tz: "Europe/London", label: "London" }, { tz: "Asia/Tokyo", label: "Tokyo" }];
@@ -92,15 +93,14 @@ export function WorldClockSettings() {
           <div key={`${z.tz}-${i}`} className="row" style={{ gap: 4 }}>
             <input className="input" style={{ width: 96 }} aria-label={`Label for ${z.tz}`} defaultValue={z.label} maxLength={40}
               onBlur={(e) => { const v = e.target.value.trim(); if (v !== z.label) save(zones.map((x, j) => (j === i ? { ...x, label: v || cityOf(x.tz) } : x))); }} />
-            <span className="caption mono ellipsis grow" title={z.tz}>{z.tz}</span>
+            <span className="caption mono ellipsis grow" data-tip={z.tz}>{z.tz}</span>
             <button type="button" className="icon-btn sm" aria-label={`Remove ${z.label || z.tz}`} onClick={() => save(zones.filter((_, j) => j !== i))}><X size={14} /></button>
           </div>
         ))}
         <div className="row" style={{ gap: 4 }}>
-          <input className="input grow" list={`zones-${widget.id}`} placeholder="City or zone, e.g. Paris" aria-label="Add a city or time zone" value={pick}
-            onChange={(e) => setPick(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+          <Combo filter className="grow" placeholder="City or zone, e.g. Paris" aria-label="Add a city or time zone" text={pick} onText={setPick} onPick={setPick}
+            options={all.map((z) => ({ value: z, label: z }))} onEnter={(e) => { e.preventDefault(); add(); }} />
           <button type="button" className="icon-btn sm" aria-label="Add city" onClick={add} disabled={zones.length >= 12}><Plus size={14} /></button>
-          <datalist id={`zones-${widget.id}`}>{all.map((z) => <option key={z} value={z} />)}</datalist>
         </div>
       </div>
     </div>

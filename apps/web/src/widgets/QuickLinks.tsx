@@ -64,7 +64,7 @@ export function QuickLinks() {
   return (
     <>
       <HeaderActions>
-        <button className="icon-btn sm" aria-pressed={editing} aria-label={editing ? "Done editing links" : "Edit links"} title={editing ? "Done" : "Edit links"} onClick={() => setEditing((e) => !e)}>
+        <button className="icon-btn sm" aria-pressed={editing} aria-label={editing ? "Done editing links" : "Edit links"} data-tip={editing ? "Done" : "Edit links"} onClick={() => setEditing((e) => !e)}>
           {editing ? <Check size={16} /> : <Pencil size={16} />}
         </button>
       </HeaderActions>
@@ -94,10 +94,10 @@ export function QuickLinks() {
                     onDragEnd={() => setDrag(null)} onDragOver={(e) => { if (drag) e.preventDefault(); }} onDrop={dropOn(g.id, l.id)}>
                     {editing && <GripVertical size={12} className="muted" aria-hidden />}
                     {/* A click always opens the site (2026-12-21); in edit mode the pencil edits. */}
-                    <a className="qlink-a" href={safeUrl(l.url) || undefined} target="_blank" rel="noopener noreferrer" title={l.title} aria-label={l.title} draggable={false}>
+                    <a className="qlink-a" href={safeUrl(l.url) || undefined} target="_blank" rel="noopener noreferrer" data-tip={l.title} aria-label={l.title} draggable={false}>
                       <Badge link={l} />{(!badgeOnly || editing) && <span className="ellipsis">{l.title}</span>}
                     </a>
-                    {editing && <button className="icon-btn sm" aria-label={`Edit ${l.title}`} title="Edit link" onClick={() => setEdit({ group: g.id, link: l })}><Pencil size={12} /></button>}
+                    {editing && <button className="icon-btn sm" aria-label={`Edit ${l.title}`} data-tip="Edit link" onClick={() => setEdit({ group: g.id, link: l })}><Pencil size={12} /></button>}
                   </div>
                 ))}
                 {g.links.length === 0 && <span className="caption">{editing ? (g.loose ? "Drop links here to take them out of their group." : "Drop links here or add one.") : "Empty group"}</span>}
@@ -190,7 +190,7 @@ function LinkDialog({ groupId, link, onClose }: { groupId: string; link?: QuickL
       <div className="field"><span>Colour (optional)</span>
         <div className="row" style={{ flexWrap: "wrap" }}>
           <button type="button" className={cx("swatch-btn", !color && "sel")} aria-pressed={!color} aria-label="No colour" style={{ background: "var(--line)" }} onClick={() => setColor(undefined)} />
-          {sourceColors.map((c) => <button key={c} type="button" className={cx("swatch-btn", color === c && "sel")} aria-pressed={color === c} aria-label={c} title={c} style={{ background: `var(--note-${c})` }} onClick={() => setColor(c)} />)}
+          {sourceColors.map((c) => <button key={c} type="button" className={cx("swatch-btn", color === c && "sel")} aria-pressed={color === c} aria-label={c} data-tip={c} style={{ background: `var(--note-${c})` }} onClick={() => setColor(c)} />)}
         </div>
       </div>
     </Dialog>

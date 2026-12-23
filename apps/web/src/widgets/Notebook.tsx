@@ -25,7 +25,9 @@ import { api, ApiError } from "../lib/api";
 import { store, useDoc } from "../lib/store";
 import { Markdown } from "../lib/markdown";
 import { Confirm, Dialog, EmptyState, Popover, Segmented } from "../ui/ui";
+import { Select } from "../ui/Select";
 import { clampN, cx } from "../lib/util";
+import { findPanel } from "./notebookFind";
 
 // ---- buffers (memory only; the server holds the files) ----------------------
 
@@ -167,13 +169,17 @@ const theme = EditorView.theme({
   ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--amber)", color: "var(--ink)" },
   ".cm-panels": { backgroundColor: "var(--surface)", color: "var(--text)", borderBottom: "1px solid var(--line)" },
   ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--line)" },
-  ".cm-panel.cm-search": { padding: "6px 8px", fontFamily: "var(--font-sans)", fontSize: "12px" },
-  ".cm-panel.cm-search input, .cm-panel.cm-search button": { fontFamily: "var(--font-sans)", fontSize: "12px" },
+  ".cm-selectionMatch": { backgroundColor: "color-mix(in srgb, var(--amber) 20%, transparent)" },
+  "&.cm-focused .cm-matchingBracket": { backgroundColor: "transparent", outline: "1px solid var(--text-muted)" },
+  "&.cm-focused .cm-nonmatchingBracket": { backgroundColor: "var(--role-red-fill)", color: "var(--role-red)" },
+  ".cm-specialChar": { color: "var(--role-red)" },
+  // The "go to line" box (Ctrl/Cmd+Alt+G) keeps CodeMirror's markup.
+  ".cm-dialog": { padding: "6px 34px 6px 8px", fontFamily: "var(--font-sans)", fontSize: "12px" },
+  ".cm-dialog label": { color: "var(--text-secondary)", fontSize: "12px" },
+  ".cm-dialog-close": { color: "var(--text-secondary)", fontSize: "16px", top: "6px", right: "10px" },
   ".cm-textfield": { backgroundColor: "var(--ink)", border: "1px solid var(--line)", borderRadius: "6px", color: "var(--text)", padding: "3px 6px" },
   ".cm-textfield:focus": { outline: "none", borderColor: "var(--amber)", borderWidth: "2px" },
   ".cm-button": { backgroundImage: "none", backgroundColor: "var(--raised)", border: "1px solid var(--line)", borderRadius: "6px", color: "var(--text)", padding: "2px 8px" },
-  ".cm-panel.cm-search label": { color: "var(--text-secondary)" },
-  ".cm-panel.cm-search [name=close]": { color: "var(--text-secondary)", fontSize: "16px" },
 });
 
 // ---- widget -----------------------------------------------------------------
@@ -293,22 +299,22 @@ export function Notebook() {
   return (
     <>
       <HeaderActions>
-        <button className="icon-btn sm" aria-label="Find and replace" title="Find and replace (Ctrl/Cmd+F)" disabled={!meta} onClick={() => { const v = viewRef.current; if (v) { openSearchPanel(v); } }}><Search size={16} /></button>
-        <button className="icon-btn sm" aria-pressed={settings.notebook.wrap} aria-label="Word wrap" title={`Word wrap: ${settings.notebook.wrap ? "on" : "off"}`} onClick={toggleWrap}><WrapText size={16} /></button>
+        <button className="icon-btn sm" aria-label="Find and replace" data-tip="Find and replace (Ctrl/Cmd+F)" disabled={!meta} onClick={() => { const v = viewRef.current; if (v) { openSearchPanel(v); } }}><Search size={16} /></button>
+        <button className="icon-btn sm" aria-pressed={settings.notebook.wrap} aria-label="Word wrap" data-tip={`Word wrap: ${settings.notebook.wrap ? "on" : "off"}`} onClick={toggleWrap}><WrapText size={16} /></button>
       </HeaderActions>
       <div className="nb">
         {showFiles && (
           <aside className="nb-files" style={{ width: filesW }}>
             <div className="row" style={{ padding: "6px 8px 4px 10px" }}>
               <span className="label grow">Files</span>
-              <button className="icon-btn sm" aria-label="New file" title="New file" onClick={() => setDialog({ kind: "new" })}><FilePlus size={14} /></button>
-              <button className="icon-btn sm" aria-label="Hide file list" title="Hide file list" onClick={() => setConfig({ showFiles: false })}><PanelLeftClose size={14} /></button>
+              <button className="icon-btn sm" aria-label="New file" data-tip="New file" onClick={() => setDialog({ kind: "new" })}><FilePlus size={14} /></button>
+              <button className="icon-btn sm" aria-label="Hide file list" data-tip="Hide file list" onClick={() => setConfig({ showFiles: false })}><PanelLeftClose size={14} /></button>
             </div>
             <div className="scroll grow">
               {files.length === 0 && <div className="caption" style={{ padding: "4px 10px" }}>No files yet.</div>}
               {[...files].sort((a, b) => a.name.localeCompare(b.name)).map((f) => (
                 <div key={f.id} className={cx("nb-file", f.id === active && "sel", f.draft && "draft")}>
-                  <button className="mono ellipsis grow" onClick={() => openFile(f.id)} title={f.draft ? `${shownName(f)} (not saved under a name yet)` : f.name}>{shownName(f)}</button>
+                  <button className="mono ellipsis grow" onClick={() => openFile(f.id)} data-tip={f.draft ? `${shownName(f)} (not saved under a name yet)` : f.name}>{shownName(f)}</button>
                   <button className="icon-btn sm" aria-label={`Rename ${f.name}`} onClick={() => setDialog({ kind: "rename", file: f })}><Pencil size={12} /></button>
                   <button className="icon-btn sm" aria-label={`Delete ${f.name}`} onClick={() => setDialog({ kind: "delete", file: f })}><Trash2 size={12} /></button>
                 </div>
@@ -324,7 +330,7 @@ export function Notebook() {
         <div className="nb-main">
           <div className="nb-tabs" role="tablist" aria-label="Open files">
             {!showFiles && (width >= 560 || fullscreen) && (
-              <button className="icon-btn sm" style={{ flex: "none" }} aria-label="Show file list" title="Show file list" onClick={() => setConfig({ showFiles: true })}><PanelLeftOpen size={14} /></button>
+              <button className="icon-btn sm" style={{ flex: "none" }} aria-label="Show file list" data-tip="Show file list" onClick={() => setConfig({ showFiles: true })}><PanelLeftOpen size={14} /></button>
             )}
             {!showFiles && (
               <span style={{ position: "relative", flex: "none" }}>
@@ -354,7 +360,7 @@ export function Notebook() {
                   </div>
                 );
               })}
-              <button className="icon-btn sm nb-new" aria-label="New note" title="New note (no file name needed)" onClick={() => void newDraft()}><Plus size={14} /></button>
+              <button className="icon-btn sm nb-new" aria-label="New note" data-tip="New note (no file name needed)" onClick={() => void newDraft()}><Plus size={14} /></button>
             </div>
             {isMd && (
               <span style={{ flex: "none", paddingRight: 6 }}>
@@ -383,7 +389,7 @@ export function Notebook() {
           <div className="nb-status mono">
             <span>{lang?.label ?? "—"}</span>·<span>Spaces: {settings.notebook.tabSize}</span>·<span>Wrap: {settings.notebook.wrap ? "on" : "off"}</span>
             {meta && <>·<span>Ln {pos.line}, Col {pos.col}</span></>}
-            {meta && counts && <>·<span title={`${counts.chars.toLocaleString("en-US")} characters`}>{counts.words.toLocaleString("en-US")} {counts.words === 1 ? "word" : "words"}</span></>}
+            {meta && counts && <>·<span data-tip={`${counts.chars.toLocaleString("en-US")} characters`}>{counts.words.toLocaleString("en-US")} {counts.words === 1 ? "word" : "words"}</span></>}
             <span className="grow" />
             {meta && <span>{buf?.saving ? "Saving…" : dirty ? "Unsaved" : meta.draft ? "Draft saved" : "Saved"}</span>}
           </div>
@@ -457,7 +463,7 @@ function Editor({ id, name, wrap, tabSize, viewRef, onPos, onSave, autoFocus }: 
     doc,
     extensions: [
       lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), drawSelection(), highlightActiveLine(),
-      bracketMatching(), highlightSelectionMatches(), search({ top: true }),
+      bracketMatching(), highlightSelectionMatches(), search({ top: true, createPanel: findPanel }),
       keymap.of([
         { key: "Mod-s", preventDefault: true, run: () => { void saveFile(id); onSaveRef.current?.(); return true; } },
         ...searchKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab,
@@ -521,9 +527,7 @@ export function NotebookSettings() {
   const settings = useDoc("settings");
   return (
     <label className="field"><span>Tab size</span>
-      <select className="select" value={settings.notebook.tabSize} onChange={(e) => store.update("settings", (s) => { s.notebook.tabSize = Number(e.target.value); })}>
-        {[2, 4, 8].map((n) => <option key={n} value={n}>{n} spaces</option>)}
-      </select>
+      <Select value={settings.notebook.tabSize} onChange={(n) => store.update("settings", (s) => { s.notebook.tabSize = n; })} options={[2, 4, 8].map((n) => ({ value: n, label: `${n} spaces` }))} />
     </label>
   );
 }

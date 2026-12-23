@@ -25,7 +25,7 @@ function ThemeToggle() {
   const Icon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
   const label = `Appearance: ${theme === "system" ? "System" : theme === "light" ? "Light" : "Dark"} (click for ${next === "system" ? "System" : next === "light" ? "Light" : "Dark"})`;
   return (
-    <button className="icon-btn" aria-label={label} title={label} onClick={() => store.update("settings", (s) => { s.theme = next; })}>
+    <button className="icon-btn" aria-label={label} data-tip={label} onClick={() => store.update("settings", (s) => { s.theme = next; })}>
       <Icon size={16} />
     </button>
   );
@@ -58,10 +58,10 @@ export function Header({ editing, setEditing, mode }: { editing: boolean; setEdi
       <button className="btn small ghost edit-toggle" aria-pressed={editing} onClick={() => setEditing(!editing)}>
         <span className="mini-switch" aria-hidden />{mode === "phone" ? "Edit" : "Edit layout"}
       </button>
-      {mode !== "phone" && <button className="icon-btn" aria-pressed={fs} aria-label={fs ? "Exit full screen (F11 or Esc)" : "Full screen (F11)"} title={fs ? "Exit full screen (F11 or Esc)" : "Full screen (F11)"} onClick={togglePageFullscreen}>
+      {mode !== "phone" && <button className="icon-btn" aria-pressed={fs} aria-label={fs ? "Exit full screen (F11 or Esc)" : "Full screen (F11)"} data-tip={fs ? "Exit full screen (F11 or Esc)" : "Full screen (F11)"} onClick={togglePageFullscreen}>
         {fs ? <Shrink size={16} /> : <Expand size={16} />}
       </button>}
-      <a className="icon-btn" aria-label="Settings" title="Settings" {...linkProps("/settings")}><SettingsIcon size={16} /></a>
+      <a className="icon-btn" aria-label="Settings" data-tip="Settings" {...linkProps("/settings")}><SettingsIcon size={16} /></a>
     </header>
   );
 }
@@ -152,15 +152,15 @@ function TabStrip({ editing }: { editing: boolean }) {
         <TabNameInput key={t.id} value={t.name} onDone={(v) => { if (v !== null) rename(t.id, v); setRenaming(null); }} />
       ) : (
         <span key={t.id} className={t.id === active ? "board-tab on" : "board-tab"}>
-          <button role="tab" aria-selected={t.id === active} title="Double-click to rename"
+          <button role="tab" aria-selected={t.id === active} data-tip="Double-click to rename"
             onClick={() => setActiveTab(t.id, tabs[0].id)} onDoubleClick={() => setRenaming(t.id)}>{t.name || "Untitled"}</button>
           {editing && t.id === active && tabs.length > 1 && (
-            <button className="tab-x" aria-label={`Delete tab ${t.name}`} title="Delete tab" onClick={() => setDel(t.id)}><X size={10} /></button>
+            <button className="tab-x" aria-label={`Delete tab ${t.name}`} data-tip="Delete tab" onClick={() => setDel(t.id)}><X size={10} /></button>
           )}
         </span>
       ))}
       <span style={{ position: "relative", display: "inline-flex" }}>
-        <button className="tab-add" aria-label="Add tab" title="Add tab" aria-expanded={addMenu} onClick={() => setAddMenu((o) => !o)}><Plus size={12} /></button>
+        <button className="tab-add" aria-label="Add tab" data-tip="Add tab" aria-expanded={addMenu} onClick={() => setAddMenu((o) => !o)}><Plus size={12} /></button>
         {addMenu && (
           <Popover float onClose={() => setAddMenu(false)} style={{ top: 20, left: 0, width: 240 }} label="Add tab">
             <div className="menu">

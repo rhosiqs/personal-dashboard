@@ -314,7 +314,7 @@ export function ServerStatus() {
             <Graph times={times} series={it.series} max={it.max} height={graphH} label={`${it.title}, last minute`} />
             {statLines > 0 && (
               <dl className="sys-cell-stats" style={{ maxHeight: statLines * 16 }}>
-                {it.stats.filter(([, v]) => v !== it.value).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="mono" title={v}>{v}</dd></div>)}
+                {it.stats.filter(([, v]) => v !== it.value).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="mono" data-tip={v}>{v}</dd></div>)}
               </dl>
             )}
           </section>

@@ -8,6 +8,7 @@ import { Header } from "./Header";
 import { Login } from "./Login";
 import { SettingsPage } from "./Settings";
 import { useLocation } from "./router";
+import { Tooltips } from "../ui/Tooltip";
 
 type Phase = "checking" | "login" | "ready" | "error";
 
@@ -23,6 +24,10 @@ function useTheme(pref: "system" | "light" | "dark" | undefined) {
 }
 
 export function App() {
+  return <><Page /><Tooltips /></>;
+}
+
+function Page() {
   const [phase, setPhase] = useState<Phase>("checking");
   const [err, setErr] = useState<string | null>(null);
   const loaded = useStore((s) => s.loaded);

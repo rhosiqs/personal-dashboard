@@ -73,7 +73,7 @@ export function Journal() {
         </label>
         <Segmented label="Filter entries" value={filter} onChange={(v) => setConfig({ filter: v })}
           options={[{ value: "all", label: "All" }, { value: "not_filed", label: width < 380 ? "Open" : "Not filed" }]} />
-        <button className="btn small primary" onClick={() => scratchRef.current?.focus()} title="New entry (Ctrl/Cmd+Enter)"><Plus size={14} />New</button>
+        <button className="btn small primary" onClick={() => scratchRef.current?.focus()} data-tip="New entry (Ctrl/Cmd+Enter)"><Plus size={14} />New</button>
       </div>
       <div className="scroll grow" style={{ padding: "0 12px 4px" }}>
         <Scratch draft={draft} inputRef={scratchRef} onSaved={() => flash("Entry saved")} onAskClose={() => setAsking(true)} />
@@ -84,7 +84,7 @@ export function Journal() {
             <div className="row" style={{ margin: "6px 0 4px" }}>
               <span className="label date">{fmtDayHeader(d.key)}</span>
               <span className="grow" style={{ borderTop: "1px solid var(--line)" }} />
-              <button className="icon-btn sm" aria-label={`Download day ${d.key}`} title="Download day" onClick={() => downloadDay(d.key)}><Download size={14} /></button>
+              <button className="icon-btn sm" aria-label={`Download day ${d.key}`} data-tip="Download day" onClick={() => downloadDay(d.key)}><Download size={14} /></button>
             </div>
             {d.list.map((e) => editor && !editor.isNew && editor.id === e.id ? (
               <EntryEditor key={e.id} id={e.id} onClose={() => setEditor(null)} />
@@ -96,12 +96,12 @@ export function Journal() {
                   <Markdown text={e.body} />
                 </button>
                 <span className="row" style={{ gap: 0, alignSelf: "flex-start" }}>
-                  <label className="row caption" style={{ gap: 4, marginRight: 4 }} title="Filed in Obsidian">
+                  <label className="row caption" style={{ gap: 4, marginRight: 4 }} data-tip="Filed in Obsidian">
                     <input type="checkbox" checked={e.filed} onChange={(ev) => setFiled(e.id, ev.target.checked)} aria-label={`Filed: ${e.title || "entry"}`} />{width >= 420 && "Filed"}
                   </label>
-                  <button className="icon-btn sm" aria-label="Copy as Markdown" title="Copy as Markdown" onClick={() => void copy(e)}><Copy size={14} /></button>
-                  <button className="icon-btn sm" aria-label="Download .md" title="Download .md" onClick={() => download(e)}><Download size={14} /></button>
-                  <button className="icon-btn sm" aria-label={`Delete entry ${e.title ?? ""}`.trim()} title="Delete entry" onClick={() => deleteEntry(e)}><Trash2 size={14} /></button>
+                  <button className="icon-btn sm" aria-label="Copy as Markdown" data-tip="Copy as Markdown" onClick={() => void copy(e)}><Copy size={14} /></button>
+                  <button className="icon-btn sm" aria-label="Download .md" data-tip="Download .md" onClick={() => download(e)}><Download size={14} /></button>
+                  <button className="icon-btn sm" aria-label={`Delete entry ${e.title ?? ""}`.trim()} data-tip="Delete entry" onClick={() => deleteEntry(e)}><Trash2 size={14} /></button>
                 </span>
               </div>
             ))}
@@ -153,7 +153,7 @@ function Scratch({ draft, inputRef, onSaved, onAskClose }: { draft?: JournalEntr
       {draft && (
         <div className="row">
           <span className="caption grow">Draft · saved on the server · Ctrl/Cmd+Enter saves as an entry</span>
-          <button className="icon-btn sm" aria-label="Close draft" title="Close draft" onClick={() => (has ? onAskClose() : store.update("journal", (d) => { d.entries = d.entries.filter((x) => x.id !== draft.id); }))}><X size={14} /></button>
+          <button className="icon-btn sm" aria-label="Close draft" data-tip="Close draft" onClick={() => (has ? onAskClose() : store.update("journal", (d) => { d.entries = d.entries.filter((x) => x.id !== draft.id); }))}><X size={14} /></button>
           <button className="btn small primary" disabled={!has} onClick={() => { saveDraft(draft.id); onSaved(); }}>Save entry</button>
         </div>
       )}

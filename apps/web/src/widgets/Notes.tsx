@@ -64,7 +64,7 @@ export function Notes() {
   return (
     <>
       <HeaderActions>
-        <button className="icon-btn sm" aria-label="New note" title="New note" onClick={add}><Plus size={16} /></button>
+        <button className="icon-btn sm" aria-label="New note" data-tip="New note" onClick={add}><Plus size={16} /></button>
       </HeaderActions>
       <div ref={boardRef} className={cx("notes-board scroll", stacked && "stacked")}>
         {!stacked && (
@@ -163,7 +163,7 @@ function NoteView({ note, stacked, editing, boardW, boardH, onEdit, onDone, onFr
                 <Popover float onClose={() => setPalette(false)} style={{ bottom: 30, right: -60, width: 176 }} label="Note colour">
                   <div className="note-palette">
                     {sourceColors.map((c: NoteColor) => (
-                      <button key={c} className={cx("swatch-btn big", note.color === c && "sel")} aria-pressed={note.color === c} aria-label={c} title={c}
+                      <button key={c} className={cx("swatch-btn big", note.color === c && "sel")} aria-pressed={note.color === c} aria-label={c} data-tip={c}
                         style={{ background: `var(--note-${c})` }} onClick={() => { patch({ color: c }); setPalette(false); }}>
                         {note.color === c && <Check size={14} />}
                       </button>

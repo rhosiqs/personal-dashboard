@@ -59,7 +59,7 @@ export function Calendar() {
   return (
     <>
       <HeaderActions>
-        <button className="icon-btn sm" aria-label="Refresh calendars" title="Refresh" onClick={refresh} disabled={busy}>
+        <button className="icon-btn sm" aria-label="Refresh calendars" data-tip="Refresh" onClick={refresh} disabled={busy}>
           <RefreshCw size={16} className={busy ? "spin" : undefined} />
         </button>
       </HeaderActions>
@@ -232,7 +232,7 @@ function TimeGrid({ days, events, today, hourPx, onPick, selected }: {
                   const tall = h >= 30;
                   return (
                     <button key={e.uid + e.start} className={cx("tg-ev", tall && "tall", selected?.uid === e.uid && selected.start === e.start && "sel")}
-                      title={`${e.title || "(No title)"} · ${time}`}
+                      data-tip={`${e.title || "(No title)"} · ${time}`}
                       style={{
                         top: ((s - dayStart) / 3_600_000) * hourPx, height: h,
                         left: `calc(${(lane / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)`, borderLeftColor: sourceColorVar(e.sourceId),

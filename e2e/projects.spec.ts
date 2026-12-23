@@ -66,7 +66,7 @@ test("project status: custom statuses, tag colours, list view tags and filter", 
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/");
   const w = page.locator('[data-wid="projects"]');
-  await w.locator('button[title="Settings"]').click();
+  await w.locator('button[data-tip="Settings"]').click();
   await page.getByRole("button", { name: "Statuses and tag colours…" }).click();
   const dlg = page.getByRole("dialog", { name: "Statuses and tag colours" });
   await dlg.getByLabel("New status name").fill("Waiting");

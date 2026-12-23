@@ -12,6 +12,8 @@ import { useNow } from "../lib/useNow";
 import { createTask, deleteTask, loadTasks, setCompleted, setIncludeCompleted, updateTask, useTasks } from "../lib/tasks";
 import { addDaysToKey, dateKeyInZone, fmtTime, partsInZone, wallTimeToDate } from "../lib/time";
 import { Confirm, Dialog, EmptyState, Popover, Segmented, Switch } from "../ui/ui";
+import { DateField, TimeField } from "../ui/DateTime";
+import { Select } from "../ui/Select";
 import { Markdown } from "../lib/markdown";
 import { cx } from "../lib/util";
 
@@ -81,7 +83,7 @@ export function Tasks() {
     <>
       <HeaderActions>
         {wide && synced !== null && <span className="caption mono" style={{ marginRight: 4 }}>TickTick · synced {synced === 0 ? "just now" : `${synced} min ago`}</span>}
-        <button className="icon-btn sm" aria-label="Refresh tasks" title="Refresh" onClick={refresh} disabled={busy}><RefreshCw size={16} className={busy ? "spin" : undefined} /></button>
+        <button className="icon-btn sm" aria-label="Refresh tasks" data-tip="Refresh" onClick={refresh} disabled={busy}><RefreshCw size={16} className={busy ? "spin" : undefined} /></button>
       </HeaderActions>
       {/* One row: view, list filter (with "Show completed today" inside) and New task, which never wraps below. */}
       <div className="row w-pad" style={{ paddingBottom: 8, flexWrap: "nowrap", minWidth: 0 }}>
@@ -107,7 +109,7 @@ export function Tasks() {
           )}
         </span>
         <span className="grow" />
-        <button className="btn small primary" style={{ flex: "none" }} onClick={() => setForm({})} aria-label="New task" title="New task"><Plus size={14} />{width >= 300 && "New task"}</button>
+        <button className="btn small primary" style={{ flex: "none" }} onClick={() => setForm({})} aria-label="New task" data-tip="New task"><Plus size={14} />{width >= 300 && "New task"}</button>
       </div>
       {st.error && (
         <div className="banner error" role="alert" style={{ margin: "0 12px 8px" }}><AlertCircle size={16} /><span className="grow">Sync failed: {st.error}</span><button className="linkish" onClick={refresh}>Retry</button></div>
@@ -154,7 +156,7 @@ function Matrix({ tasks, onOpen, onNew, inboxId }: { tasks: TTTask[]; onOpen: (t
         <div className={`quad-head fill-${role}`}>
           <span className={`swatch bg-${role}`} aria-hidden /><span className="ellipsis grow">{quadrantNames[q]}</span>
           <span className="mono caption">{placed[q].length}</span>
-          {p !== null && <button className="icon-btn sm" aria-label={`New task in ${quadrantNames[q]}`} title="New task here" onClick={() => onNew(p)}><Plus size={14} /></button>}
+          {p !== null && <button className="icon-btn sm" aria-label={`New task in ${quadrantNames[q]}`} data-tip="New task here" onClick={() => onNew(p)}><Plus size={14} /></button>}
         </div>
         <div className="quad-body">
           {placed[q].map((t) => <TaskCard key={t.id} task={t} onOpen={onOpen} onDragStart={setDragId} onDragEnd={() => { setDragId(null); setOver(null); }} />)}
@@ -184,7 +186,7 @@ function Matrix({ tasks, onOpen, onNew, inboxId }: { tasks: TTTask[]; onOpen: (t
     <section className={cx("quad unsorted", over === "unsorted" && "drop-grey")} aria-label="Unsorted"
       onDragOver={(e) => { if (dragId) { e.preventDefault(); setOver("unsorted"); } }} onDragLeave={() => setOver((o) => (o === "unsorted" ? null : o))} onDrop={dropUnsorted}>
       <div className="quad-head"><span className="swatch dashed" aria-hidden /><span className="grow">Unsorted</span><span className="mono caption">{placed.unsorted.length}</span>
-        <button className="icon-btn sm" aria-label="New task in Unsorted" title="New task here" onClick={() => onNew(0)}><Plus size={14} /></button></div>
+        <button className="icon-btn sm" aria-label="New task in Unsorted" data-tip="New task here" onClick={() => onNew(0)}><Plus size={14} /></button></div>
       <div className="quad-body">
         {placed.unsorted.map((t) => <TaskCard key={t.id} task={t} onOpen={onOpen} onDragStart={setDragId} onDragEnd={() => { setDragId(null); setOver(null); }} />)}
         {over === "unsorted" && dragTask && <div className="drop-slot">Drop to move it to the Inbox (its priority stays)</div>}
@@ -201,7 +203,7 @@ function Matrix({ tasks, onOpen, onNew, inboxId }: { tasks: TTTask[]; onOpen: (t
       <div className="scroll grow w-pad">
         <div className="seg" role="tablist" aria-label="Quadrant" style={{ marginBottom: 8, display: "flex" }}>
           {all.map((q) => (
-            <button key={q} role="tab" aria-selected={tab === q} aria-pressed={tab === q} title={q === "unsorted" ? "Unsorted" : quadrantNames[q]} onClick={() => setTab(q)}
+            <button key={q} role="tab" aria-selected={tab === q} aria-pressed={tab === q} data-tip={q === "unsorted" ? "Unsorted" : quadrantNames[q]} onClick={() => setTab(q)}
               className={q === "unsorted" ? undefined : `qtab qtab-${quadrantRole[q]}`} style={{ flex: 1 }}>{short[q]} {placed[q].length}</button>
           ))}
         </div>
@@ -382,8 +384,8 @@ function TaskForm({ task, priority: presetPriority, projects, inboxId, onClose }
         onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (title.trim()) save(); } }} /></label>
       <label className="field"><span>Notes (Markdown)</span><textarea className="textarea" rows={4} value={content} onChange={(e) => setContent(e.target.value)} /></label>
       <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
-        <label className="field" style={{ flex: "1 1 140px" }}><span>Due date</span><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <label className="field" style={{ flex: "1 1 100px" }}><span>Time</span><input className="input" type="time" value={time} disabled={allDay || !date} onChange={(e) => setTime(e.target.value)} /></label>
+        <label className="field" style={{ flex: "1 1 170px" }}><span>Due date</span><DateField value={date} onChange={setDate} /></label>
+        <label className="field" style={{ flex: "1 1 100px" }}><span>Time</span><TimeField value={time} disabled={allDay || !date} onChange={setTime} /></label>
         <label className="row" style={{ height: 36, fontSize: 13 }}><Switch checked={allDay} onChange={setAllDay} label="All day" />All day</label>
       </div>
       <div className="field">
@@ -398,9 +400,7 @@ function TaskForm({ task, priority: presetPriority, projects, inboxId, onClose }
         <span className="caption">{where === "unsorted" ? `Goes to Unsorted ${changed}.` : `Goes to ${quadrantNames[where]} ${changed}.`}</span>
       </div>
       <label className="field"><span>List</span>
-        <select className="select" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-          {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        <Select value={projectId} onChange={setProjectId} options={projects.map((p) => ({ value: p.id, label: p.name }))} />
       </label>
     </Dialog>
   );

@@ -51,7 +51,8 @@ test("a widget copied to another tab brings its sticky notes along", async ({ pa
   await putDoc(page, "notes", (n) => { n.notes = [{ id: "a1", widgetId: "notes", body: "carry me", color: "yellow", x: 16, y: 16, w: 200, h: 80, z: 1, pinned: false, createdAt: now, updatedAt: now }]; });
   await page.goto("/");
   await page.getByRole("region", { name: "Sticky notes" }).getByRole("button", { name: "Sticky notes settings" }).click();
-  await page.getByLabel("Copy to tab").selectOption("t2");
+  await page.getByRole("combobox", { name: "Copy to tab" }).click();
+  await page.getByRole("option", { name: "Other" }).click();
   await expect.poll(async () => (await getDoc(page, "notes")).notes.length).toBe(2);
   const layout = await getDoc(page, "layout");
   const copy = layout.widgets.find((w: { type: string; id: string }) => w.type === "notes" && w.id !== "notes");

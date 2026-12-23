@@ -3,6 +3,7 @@ import { ArrowDownToLine, ArrowUpToLine, Copy, Trash2 } from "lucide-react";
 import { IMAGE_MAX_BYTES, sourceColors, type BoardElement, type ElementKind } from "@pd/shared";
 import { store } from "../lib/store";
 import { cx, uid } from "../lib/util";
+import { Select } from "../ui/Select";
 
 /* Free elements on a board tab: text boxes, sticky notes, shapes, lines, arrows and symbols.
  * Stored in desktop reference coordinates (1920 wide); x and widths scale with the board like widgets do,
@@ -367,33 +368,31 @@ function Toolbar({ el, geo, kx, all }: { el: BoardElement; geo: Geo; kx: number;
     <div className="el-toolbar" role="toolbar" aria-label={`${elementLabels[el.kind]} tools`} style={{ left: Math.max(0, x), top, zIndex: 49 }}
       onPointerDown={(e) => e.stopPropagation()}>
       {hasColour && <>
-      <button className={cx("el-swatch", !el.color && "on")} title="Text colour" aria-label="Colour: text colour" style={{ background: "var(--text)" }}
+      <button className={cx("el-swatch", !el.color && "on")} data-tip="Text colour" aria-label="Colour: text colour" style={{ background: "var(--text)" }}
         onClick={() => updateEl(el.id, (e) => { delete e.color; })} />
       {sourceColors.map((c) => (
-        <button key={c} className={cx("el-swatch", el.color === c && "on")} title={c} aria-label={`Colour: ${c}`} style={{ background: `var(--source-${c})` }}
+        <button key={c} className={cx("el-swatch", el.color === c && "on")} data-tip={c} aria-label={`Colour: ${c}`} style={{ background: `var(--source-${c})` }}
           onClick={() => updateEl(el.id, (e) => { e.color = c; })} />
       ))}
       <input className="input el-hex" aria-label="HEX colour" placeholder="#hex" value={hex} maxLength={7}
         onChange={(e) => { const v = e.target.value; setHex(v); if (/^#[0-9a-f]{6}$/i.test(v)) updateEl(el.id, (x) => { x.color = v.toLowerCase(); }); }} />
       </>}
       {el.kind === "symbol" && (
-        <select className="select el-glyph-pick" aria-label="Symbol" value={el.glyph ?? "✓"} onChange={(e) => updateEl(el.id, (x) => { x.glyph = e.target.value; })}>
-          {symbolGlyphs.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+        <Select label="Symbol" className="el-glyph-pick" value={el.glyph ?? "✓"} onChange={(g) => updateEl(el.id, (x) => { x.glyph = g; })} options={symbolGlyphs.map((s) => ({ value: s, label: s }))} />
       )}
       {hasSize && <>
-        <button className="icon-btn sm" aria-label="Smaller text" title="Smaller text" onClick={() => updateEl(el.id, (x) => { x.fontSize = Math.max(8, size - 2); })}>A−</button>
+        <button className="icon-btn sm" aria-label="Smaller text" data-tip="Smaller text" onClick={() => updateEl(el.id, (x) => { x.fontSize = Math.max(8, size - 2); })}>A−</button>
         <span className="caption mono" data-testid="el-size">{size}</span>
-        <button className="icon-btn sm" aria-label="Larger text" title="Larger text" onClick={() => updateEl(el.id, (x) => { x.fontSize = Math.min(160, size + 2); })}>A+</button>
+        <button className="icon-btn sm" aria-label="Larger text" data-tip="Larger text" onClick={() => updateEl(el.id, (x) => { x.fontSize = Math.min(160, size + 2); })}>A+</button>
       </>}
-      <button className="icon-btn sm" aria-label="Bring to front" title="Bring to front" onClick={() => updateEl(el.id, (x, list) => { x.z = list.reduce((m, o) => Math.max(m, o.z), 0) + 1; })}><ArrowUpToLine size={14} /></button>
-      <button className="icon-btn sm" aria-label="Send to back" title="Send to back" onClick={() => updateEl(el.id, (x, list) => { x.z = list.reduce((m, o) => Math.min(m, o.z), 0) - 1; })}><ArrowDownToLine size={14} /></button>
-      <button className="icon-btn sm" aria-label="Duplicate" title="Duplicate" onClick={() => {
+      <button className="icon-btn sm" aria-label="Bring to front" data-tip="Bring to front" onClick={() => updateEl(el.id, (x, list) => { x.z = list.reduce((m, o) => Math.max(m, o.z), 0) + 1; })}><ArrowUpToLine size={14} /></button>
+      <button className="icon-btn sm" aria-label="Send to back" data-tip="Send to back" onClick={() => updateEl(el.id, (x, list) => { x.z = list.reduce((m, o) => Math.min(m, o.z), 0) - 1; })}><ArrowDownToLine size={14} /></button>
+      <button className="icon-btn sm" aria-label="Duplicate" data-tip="Duplicate" onClick={() => {
         const id = `el-${uid(8)}`;
         store.update("layout", (l) => { l.elements = [...(l.elements ?? []), { ...el, id, x: el.x + 24, y: el.y + 24, z: all.reduce((m, o) => Math.max(m, o.z), 0) + 1 }]; });
         selectElement(id);
       }}><Copy size={14} /></button>
-      <button className="icon-btn sm c-red" aria-label="Delete element" title="Delete (Del)" onClick={() => removeEl(el.id)}><Trash2 size={14} /></button>
+      <button className="icon-btn sm c-red" aria-label="Delete element" data-tip="Delete (Del)" onClick={() => removeEl(el.id)}><Trash2 size={14} /></button>
     </div>
   );
 }

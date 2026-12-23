@@ -74,7 +74,7 @@ a { color: inherit; }
 .switch[aria-checked="true"]::after { left: 19px; }
 .chip { height: 28px; border-radius: 999px; border: 1px solid var(--line); background: transparent; padding: 0 10px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; color: var(--text-secondary); }
 .chip[aria-pressed="true"] { background: var(--navy); border-color: var(--text); color: var(--text); }
-input[type="checkbox"] { accent-color: var(--amber); width: 15px; height: 15px; margin: 0; flex: none; }
+
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
 .pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--raised); font-size: 11px; color: var(--text-secondary); }
 

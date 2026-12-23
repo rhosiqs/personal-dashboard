@@ -11,6 +11,7 @@ import { useDoc } from "../lib/store";
 import { effectiveFontScale, pct, widgetFontScale } from "../lib/fontScale";
 import { clampFontScale } from "@pd/shared";
 import { PercentInput } from "../ui/PercentInput";
+import { Select } from "../ui/Select";
 
 export type FrameActions = {
   hide: () => void;
@@ -86,18 +87,18 @@ export function WidgetFrame({ widget, style, ctx, actions, className, children, 
         <span className="w-title ellipsis grow">{settings.display.hideTitles ? "" : title}</span>
         <span ref={setActionsEl} className="row" style={{ gap: 2 }} onPointerDown={(e) => e.stopPropagation()} />
         {editing ? (
-          <button className="icon-btn sm" aria-label={`Hide ${title}`} title={`Hide ${title}`} onPointerDown={(e) => e.stopPropagation()} onClick={actions.hide}><EyeOff size={16} /></button>
+          <button className="icon-btn sm" aria-label={`Hide ${title}`} data-tip={`Hide ${title}`} onPointerDown={(e) => e.stopPropagation()} onClick={actions.hide}><EyeOff size={16} /></button>
         ) : (
           <>
             <span style={{ position: "relative" }}>
-              <button className="icon-btn sm" aria-label={`${title} settings`} title="Settings" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><SlidersHorizontal size={16} /></button>
+              <button className="icon-btn sm" aria-label={`${title} settings`} data-tip="Settings" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><SlidersHorizontal size={16} /></button>
               {menu && (
                 <Popover float onClose={() => setMenu(false)} style={{ right: 0, top: 30, width: 260 }} label={`${title} settings`}>
                   <WidgetMenu widget={widget} actions={actions} fit={fit} close={() => setMenu(false)} ctx={{ ...ctx, actionsEl }} />
                 </Popover>
               )}
             </span>
-            <button className="icon-btn sm" aria-label={ctx.fullscreen ? `Exit full screen` : `Full screen ${title}`} title={ctx.fullscreen ? "Exit full screen (Esc)" : "Full screen"} onClick={actions.toggleFullscreen}>
+            <button className="icon-btn sm" aria-label={ctx.fullscreen ? `Exit full screen` : `Full screen ${title}`} data-tip={ctx.fullscreen ? "Exit full screen (Esc)" : "Full screen"} onClick={actions.toggleFullscreen}>
               {ctx.fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
             </button>
             {!compact && !ctx.fullscreen && (
@@ -139,19 +140,15 @@ function WidgetMenu({ widget, actions, fit, close, ctx }: { widget: Widget; acti
         {actions.moveTo && actions.moveTo.tabs.length > 0 && (
           <label className="field" style={{ padding: "4px 10px" }}>
             <span>Move to tab</span>
-            <select className="select" aria-label="Move to tab" value="" onChange={(e) => { if (e.target.value) { actions.moveTo!.move(e.target.value); close(); } }}>
-              <option value="">Choose a tab…</option>
-              {actions.moveTo.tabs.map((t) => <option key={t.id} value={t.id}>{t.name || "Untitled"}</option>)}
-            </select>
+            <Select label="Move to tab" value="" placeholder="Choose a tab…" onChange={(id) => { actions.moveTo!.move(id); close(); }}
+              options={actions.moveTo.tabs.map((t) => ({ value: t.id, label: t.name || "Untitled" }))} />
           </label>
         )}
         {actions.copyTo && (
           <label className="field" style={{ padding: "4px 10px" }}>
             <span>Copy to tab (with its notes, links, cards or entries)</span>
-            <select className="select" aria-label="Copy to tab" value="" onChange={(e) => { if (e.target.value) { actions.copyTo!.copy(e.target.value); close(); } }}>
-              <option value="">Choose a tab…</option>
-              {actions.copyTo.tabs.map((t) => <option key={t.id} value={t.id}>{t.name || "Untitled"}</option>)}
-            </select>
+            <Select label="Copy to tab" value="" placeholder="Choose a tab…" onChange={(id) => { actions.copyTo!.copy(id); close(); }}
+              options={actions.copyTo.tabs.map((t) => ({ value: t.id, label: t.name || "Untitled" }))} />
           </label>
         )}
         {actions.remove && <button className="c-red" onClick={() => setConfirmRemove(true)}>Remove widget</button>}

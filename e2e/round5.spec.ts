@@ -31,7 +31,7 @@ test("text size: global setting and per-widget setting multiply, stay inside the
   expect(await clockFont()).toBeGreaterThan(before * 1.3);
 
   await page.getByRole("button", { name: "Notes settings" }).click().catch(async () => {
-    await page.locator('[data-wid="notes"] button[title="Settings"]').click();
+    await page.locator('[data-wid="notes"] button[data-tip="Settings"]').click();
   });
   await page.getByRole("button", { name: "Larger text" }).click();
   await expect(page.getByTestId("widget-font-scale")).toHaveAttribute("data-value", "110%");
@@ -95,7 +95,7 @@ test("calendar: feed colour by default, now line in day view and now marker in t
     // Hour height is adjustable in the widget settings and saved with the layout.
     const lineTop = () => line.evaluate((el) => parseFloat((el as HTMLElement).style.top));
     const t44 = await lineTop();
-    await cal.locator('button[title="Settings"]').click();
+    await cal.locator('button[data-tip="Settings"]').click();
     await page.getByLabel("Hour height").fill("88");
     await page.keyboard.press("Escape");
     await expect.poll(lineTop).toBeCloseTo(t44 * 2, 0);

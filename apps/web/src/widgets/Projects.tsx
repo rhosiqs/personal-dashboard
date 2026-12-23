@@ -6,6 +6,7 @@ import { HeaderActions } from "../canvas/WidgetFrame";
 import { store, useDoc } from "../lib/store";
 import { Markdown } from "../lib/markdown";
 import { Confirm, Dialog, EmptyState, Segmented } from "../ui/ui";
+import { ColorField } from "../ui/ColorField";
 import { cx, uid } from "../lib/util";
 
 // ---- Colours --------------------------------------------------------------------
@@ -67,9 +68,9 @@ function Tag({ name, color, onClick, pressed }: { name: string; color?: string; 
   const v = colorCss(color);
   const style = v ? { background: pressed ? `color-mix(in srgb, ${v} 55%, var(--surface))` : fillCss(color), color: "var(--text)" } : undefined;
   if (onClick) {
-    return <button type="button" className={cx("pill proj-tag tag-btn", pressed && "on")} style={style} aria-pressed={pressed} title={name} onClick={onClick}>{name}</button>;
+    return <button type="button" className={cx("pill proj-tag tag-btn", pressed && "on")} style={style} aria-pressed={pressed} data-tip={name} onClick={onClick}>{name}</button>;
   }
-  return <span className="pill proj-tag" style={style} title={name}>{name}</span>;
+  return <span className="pill proj-tag" style={style} data-tip={name}>{name}</span>;
 }
 
 function Links({ p }: { p: Project }) {
@@ -80,7 +81,7 @@ function Links({ p }: { p: Project }) {
     <div className="proj-links">
       {repo && <a href={repo} target="_blank" rel="noopener noreferrer" className="secondary row ellipsis" style={{ gap: 3 }}><ExternalLink size={11} />Repository</a>}
       {links.map((l, i) => (
-        <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" className="secondary row ellipsis" style={{ gap: 3 }} title={l.url}><Link2 size={11} />{linkText(l)}</a>
+        <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" className="secondary row ellipsis" style={{ gap: 3 }} data-tip={l.url}><Link2 size={11} />{linkText(l)}</a>
       ))}
     </div>
   );
@@ -147,7 +148,7 @@ export function Projects() {
 
   // Clicking a project opens its details; in edit mode it opens the editor instead.
   const editBtn = (p: Project) => editing && (
-    <button type="button" className="icon-btn sm proj-edit" aria-label={`Edit ${p.name}`} title="Edit" onClick={(e) => { e.stopPropagation(); setEdit(p); }}><Pencil size={12} /></button>
+    <button type="button" className="icon-btn sm proj-edit" aria-label={`Edit ${p.name}`} data-tip="Edit" onClick={(e) => { e.stopPropagation(); setEdit(p); }}><Pencil size={12} /></button>
   );
   const openProject = (p: Project) => (editing ? setEdit(p) : toggleProject(p.id));
 
@@ -265,9 +266,9 @@ export function Projects() {
         {width >= 400 && !fullscreen && mode !== "phone" && (
           <Segmented label="Project view" value={chosen} onChange={(v) => setConfig({ view: v })} options={[{ value: "board", label: "Board" }, { value: "list", label: "List" }]} />
         )}
-        <button className="icon-btn sm" aria-label="New project" title="New project" onClick={() => setEdit("new")}><Plus size={16} /></button>
+        <button className="icon-btn sm" aria-label="New project" data-tip="New project" onClick={() => setEdit("new")}><Plus size={16} /></button>
         {projects.length > 0 && (
-          <button className="icon-btn sm" aria-pressed={editing} aria-label={editing ? "Done editing projects" : "Edit projects"} title={editing ? "Done" : "Edit projects"} onClick={() => setEditing((e) => !e)}>
+          <button className="icon-btn sm" aria-pressed={editing} aria-label={editing ? "Done editing projects" : "Edit projects"} data-tip={editing ? "Done" : "Edit projects"} onClick={() => setEditing((e) => !e)}>
             {editing ? <Check size={16} /> : <Pencil size={16} />}
           </button>
         )}
@@ -364,14 +365,13 @@ function ColorPicker({ value, onChange, allowNone, label }: { value?: string; on
   const [hex, setHex] = useState(value && isHex(value) ? value : "");
   return (
     <div className="row" style={{ flexWrap: "wrap", gap: 4 }} role="group" aria-label={label}>
-      {allowNone && <button type="button" className={cx("swatch-btn none", !value && "sel")} aria-pressed={!value} aria-label="No colour" title="No colour" onClick={() => onChange(undefined)}><X size={10} /></button>}
+      {allowNone && <button type="button" className={cx("swatch-btn none", !value && "sel")} aria-pressed={!value} aria-label="No colour" data-tip="No colour" onClick={() => onChange(undefined)}><X size={10} /></button>}
       {projectPalette.map((c) => (
-        <button key={c} type="button" className={cx("swatch-btn", value === c && "sel")} aria-pressed={value === c} aria-label={c} title={c} style={{ background: `var(--role-${c})` }} onClick={() => onChange(c)} />
+        <button key={c} type="button" className={cx("swatch-btn", value === c && "sel")} aria-pressed={value === c} aria-label={c} data-tip={c} style={{ background: `var(--role-${c})` }} onClick={() => onChange(c)} />
       ))}
       <input className="input mono" style={{ width: 84, height: 24, fontSize: 11 }} placeholder="#hex" aria-label={`${label} HEX`} value={hex} maxLength={7}
         onChange={(e) => { const v = e.target.value; setHex(v); if (isHex(v)) onChange(v.toLowerCase()); }} />
-      <input type="color" aria-label={`${label} picker`} value={value && isHex(value) ? value : "#7aa2ea"} style={{ width: 24, height: 24, padding: 0, border: 0, background: "transparent" }}
-        onChange={(e) => { setHex(e.target.value); onChange(e.target.value.toLowerCase()); }} />
+      <ColorField label={`${label} picker`} size={24} value={value && isHex(value) ? value : undefined} onChange={(c) => { setHex(c); onChange(c); }} />
     </div>
   );
 }

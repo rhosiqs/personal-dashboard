@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { cfg, useWidget } from "../canvas/context";
 import { Segmented, Switch } from "../ui/ui";
+import { Slider } from "../ui/NumberField";
 import { store, useDoc } from "../lib/store";
 import { Clock } from "./Clock";
 import { WorldClock, WorldClockSettings } from "./WorldClock";
@@ -68,7 +69,7 @@ export function WidgetSettingsExtra({ type }: { type: WidgetType }) {
       return (
         <div className="field"><span>Hour height in Day and Week <span className="caption">({cur === null ? "default: 44 px Day, 36 px Week" : `${cur} px`})</span></span>
           <div className="row" style={{ gap: 6 }}>
-            <input type="range" min={HOUR_PX_MIN} max={HOUR_PX_MAX} step={2} value={cur ?? 40} aria-label="Hour height" className="grow"
+            <Slider min={HOUR_PX_MIN} max={HOUR_PX_MAX} step={2} value={cur ?? 40} aria-label="Hour height" className="grow"
               onChange={(e) => setConfig({ hourPx: clampHourPx(Number(e.target.value)) })} />
             {cur !== null && <button type="button" className="btn small" onClick={() => setConfig({ hourPx: null })}>Default</button>}
           </div>

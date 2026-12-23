@@ -53,8 +53,9 @@ test("board tabs: add, rename, widgets per tab, move a widget, delete a tab", as
   await expect(page.locator(`[data-wid="${clock2.id}"]`)).toHaveCount(0);
 
   // Move Timer to Work from its settings menu.
-  await page.locator('[data-wid="timer"] button[title="Settings"]').click();
-  await page.getByLabel("Move to tab").selectOption(work.id);
+  await page.locator('[data-wid="timer"] button[data-tip="Settings"]').click();
+  await page.getByRole("combobox", { name: "Move to tab" }).click();
+  await page.getByRole("option", { name: "Work" }).click();
   await expect(page.locator('[data-wid="timer"]')).toHaveCount(0);
   await strip.getByRole("tab", { name: "Work" }).click();
   await expect(page.locator('[data-wid="timer"]')).toBeVisible();

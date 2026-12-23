@@ -257,7 +257,7 @@ Clock, Sticky notes, Notebook, Timer, Stopwatch, Calendar, Month, Tasks, Project
 | Calendar | 280 × 240 | Week view shows the 7-day strip below w 640 and the time grid at w ≥ 640 |
 | Month | 280 × 260 | Day cells keep 28 px minimum; below w 300 the weekday header shows one letter |
 | Tasks | 360 × 280 | Matrix 2×2 plus a 160 px Unsorted column; quadrant titles truncate with ellipsis; below w 420 quadrant tabs above one list. On phone the quadrants stack, Unsorted last |
-| Quick links | 240 × 176 | Below w 240: badge grid, title in `title` attribute and accessible name |
+| Quick links | 240 × 176 | Below w 240: badge grid, title in the tooltip and accessible name |
 | Sticky notes | 320 × 240 | Board keeps note positions; notes past the edge are clamped into view on render, not moved in data |
 | Project status | 320 × 160 | Board with 3 equal columns and a 120 px collapsed Archived column; below w 400 the compact list |
 | Journal | 320 × 240 | Toolbar stays; entries scroll |
@@ -291,6 +291,15 @@ Clock, Sticky notes, Notebook, Timer, Stopwatch, Calendar, Month, Tasks, Project
 - Segmented control: `raised` track, selected segment `text` fill with `ink` label (composed rule).
 - Switch: 40×24, `amber` on, `line` off, `ink` thumb, `role="switch"`.
 - Inputs: 36–38 px, `ink` fill, 1 px `line`, `radius-sm`+2 (8); focus ring 2 px `amber` offset 2.
+- **Form controls** (v1.12.0): nothing is drawn by the browser, so every control follows the theme. The shared pieces are in `apps/web/src/ui` and `styles/controls.css`; use them instead of `<select>`, `<datalist>`, `title` or the date, time, colour and number inputs (a unit test refuses those).
+  - **Dropdown** (`Select`): an input-shaped button with a chevron; the list is `surface`, 1 px `line`, radius 12, at least as wide as the field, 30 px rows. Hovered or keyboard row `raised`, chosen row `navy` with a check. Long lists (timezones) have a search field on top. `Combo` is a text field with the same list as suggestions.
+  - **Date** (`DateField`): shows "Wed, Dec 23, 2026"; type a date or pick it. The calendar looks like the Month widget: today `navy`, chosen day 2 px `amber` outline, days outside the month `text-muted`, Today / Tomorrow / Clear below. Weeks start on the day set for the Month widget.
+  - **Time** (`TimeField`): follows the 24 or 12-hour clock setting; a list of half hours, any other time can be typed ("945", "9:45 pm").
+  - **Number** (`NumberField`): own up and down buttons, press and hold repeats. **Slider**: 4 px track, `amber` up to the thumb, `text` thumb.
+  - **Colour** (`ColorField`): saturation and brightness area, hue bar, HEX field, and the screen pipette where the browser has one.
+  - **Check box** 15 px, radius 4, 1.5 px `text-muted` border; checked `amber` with an `ink` tick. **Radio** the same, round.
+  - **Tooltip** (`data-tip`): `raised`, 1 px `line`, radius 6, 12/16, overlay shadow; after 500 ms with a mouse, at once on keyboard focus, never on touch.
+  - Esc, or a press outside, closes only the topmost picker, never the dialog under it.
 - Chips (filter and rule chips): 28 px pill, selected = `navy` fill, `text` border, check icon.
 
 ### Feedback
@@ -418,7 +427,7 @@ Centred 340 px column: lock tile + "Dashboard", Password (44 px, 16 px text so i
 
 ## 6. Interaction details
 
-- Hover: icon buttons and agenda rows get `raised`. No hover-only information: every hover title also exists in the accessible name.
+- Hover: icon buttons and agenda rows get `raised`. No hover-only information: a tooltip also shows on keyboard focus and is read out when it says more than the accessible name.
 - Focus: 2 px `amber` ring, 2 px offset, on every interactive element.
 - Motion: overlays fade and rise 4 px over 120 ms; drag lift 150 ms; no motion under `prefers-reduced-motion: reduce`. The clock ticks once a second without animation.
 - Touch: icon buttons grow to 44 px under `pointer: coarse`; drag handles are the whole header on touch in Edit mode.
