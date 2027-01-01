@@ -336,5 +336,67 @@ button.sys-lg:hover .sys-lg-k { color: var(--text); }
 .sys-cell-stats > div { display: flex; gap: 4px; min-width: 0; max-width: 100%; }
 .sys-cell-stats dt { color: var(--text-muted); white-space: nowrap; }
 .sys-cell-stats dd { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Every part opens its details (v1.13.0). */
+.sys-cell { cursor: pointer; border-radius: 4px; }
+.sys-cell:hover { background: var(--raised); box-shadow: 0 0 0 4px var(--raised); }
+button.sys-title { padding: 0; border: 0; background: none; color: inherit; font: 600 13px/18px var(--font-sans); text-align: left; cursor: pointer; }
+button.sys-row { width: 100%; padding: 0; border-width: 1px 0 0; background: none; color: inherit; font: 12px/16px var(--font-sans); text-align: left; cursor: pointer; }
+button.sys-row:hover > * { color: var(--text); }
+button.sys-lg { position: relative; }
+button.sys-lg::after { content: ""; position: absolute; inset: -6px -6px; } /* a larger target than the 18 px line */
+@media (pointer: coarse) { button.sys-lg::after { inset: -13px -6px; } }
+/* Details of one part: a dialog. CPU and memory keep their readings in view while the process list scrolls. */
+.sys-dlg .d-body { min-height: 0; grid-template-columns: minmax(0, 1fr); }
+.sys-dlg h2 { flex: none; max-width: 50%; }
+.sys-dlg-val { font-size: 14px; font-weight: 600; }
+.sys-dlg-val .secondary { font-weight: 400; }
+.sys-dlg-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 12px 20px; flex: none; }
+.sys-dlg-graph { display: grid; gap: 4px; }
+.sys-dlg-cores { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px 20px; align-content: start; max-height: 132px; overflow-y: auto; }
+.sys-dlg-mem, .sys-dlg-list { display: grid; gap: 8px; align-content: start; }
+.sys-meter { display: grid; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; min-width: 0; }
+.sys-dlg-cores .sys-meter { grid-template-columns: 2ch minmax(0, 1fr) 4.5ch; }
+.sys-dlg-cores .sys-meter > :first-child { color: var(--text-muted); text-align: right; }
+.sys-dlg-cores .sys-meter > :last-child { text-align: right; }
+.sys-dlg-mem .sys-meter { grid-template-columns: 62px minmax(0, 1fr) 128px; }
+.sys-dlg-list .sys-meter { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; }
+.sys-dlg-list .sys-meter > :last-child { min-width: 160px; text-align: right; }
+.sys-dlg-list[aria-label="Temperatures"] .sys-meter > :last-child { min-width: 48px; }
+.sys-meter .sys-bar { background: var(--raised); }
+.sys-dlg-facts { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0; font-size: 12px; line-height: 18px; flex: none; }
+.sys-dlg-facts > div { display: flex; gap: 6px; min-width: 0; }
+.sys-dlg-facts dt { color: var(--text-muted); white-space: nowrap; }
+.sys-dlg-facts dd { margin: 0; white-space: pre-wrap; }
+.sys-procs-bar { flex: none; }
+.sys-procs-bar .input { flex: 0 1 220px; width: auto; min-width: 120px; height: 30px; font-size: 12px; }
+.sys-procs { min-height: 0; flex: 1; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.sys-procs table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; line-height: 16px; }
+.sys-procs th { position: sticky; top: 0; z-index: 1; padding: 0; background: var(--surface); border-bottom: 1px solid var(--line); text-align: left; }
+.sys-procs th button { display: inline-flex; align-items: center; gap: 3px; width: 100%; padding: 6px 10px; border: 0; background: none; color: var(--text-muted); font: 500 12px/16px var(--font-sans); cursor: pointer; white-space: nowrap; }
+.sys-procs th button:focus-visible { outline-offset: -2px; }
+.sys-procs th button:hover, .sys-procs th[aria-sort] button { color: var(--text); }
+.sys-procs .num-col { text-align: right; }
+.sys-procs th.num-col button { justify-content: flex-end; }
+.sys-procs td { padding: 3px 10px; white-space: nowrap; }
+.sys-procs tbody tr:hover td { background: var(--raised); }
+.sys-procs td:is([data-col="pid"], [data-col="user"], [data-col="time"]), .sys-procs tr.kernel td { color: var(--text-secondary); }
+.sys-procs td.zero { color: var(--text-muted); }
+.sys-procs [data-col="name"] { width: 45%; }
+.sys-procs-more { padding: 10px; text-align: center; }
+@media (min-width: 641px) and (min-height: 561px) {
+  .sys-dlg-procs { height: min(820px, calc(100vh - 32px)); }
+  .sys-dlg-procs .d-body { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+}
+/* Small screens: the whole dialog scrolls as one, with the columns that matter most. */
+@media (max-width: 640px), (max-height: 560px) {
+  .sys-procs { overflow: visible; min-height: max-content; border: 0; }
+  .sys-procs th { top: -20px; } /* the dialog's padding, which a sticky row would otherwise stop under */
+}
+@media (max-width: 640px) {
+  .sys-dlg .d-body { padding: 14px; }
+  .sys-procs th { top: -14px; }
+  .sys-procs [data-col="user"], .sys-procs [data-col="time"] { display: none; }
+  .sys-procs td, .sys-procs th button { padding-left: 8px; padding-right: 8px; }
+}
 .focus-hover { position: absolute; z-index: 5; pointer-events: none; max-width: 280px; padding: 4px 8px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line); box-shadow: var(--shadow-overlay); font-size: 12px; line-height: 16px; color: var(--text); white-space: nowrap; }
 .focus-hover .ellipsis { color: var(--text-secondary); }

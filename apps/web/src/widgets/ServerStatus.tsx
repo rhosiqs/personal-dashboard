@@ -3,27 +3,30 @@ import type { SystemSample, SystemStats } from "@pd/shared";
 import { useWidget } from "../canvas/context";
 import { get } from "../lib/api";
 import { clampN } from "../lib/util";
-
-/** History window drawn in every graph: the last minute, sampled about once a second. */
-const WINDOW_MS = 60_000;
+import { C, fmtBits, fmtBytes, fmtRate, fmtUptime, Graph, linePaths, pct, WINDOW_MS, type Item } from "./serverParts";
+import { ServerDetail } from "./ServerDetail";
 
 /**
  * Polls /api/system only while the widget is on screen and the tab is visible; scrolled away, on another
  * board tab or in a background tab, it stops (and so, a minute later, does the server's sampling).
+ * With details open it goes on even if the page behind them is scrolled.
  */
-function useSystemStats(el: HTMLElement | null) {
+function useSystemStats(el: HTMLElement | null, details: boolean) {
   const [samples, setSamples] = useState<SystemSample[]>([]);
   const [error, setError] = useState<string | null>(null);
   const last = useRef(0);
+  const pinned = useRef(details);
+  useEffect(() => { pinned.current = details; }, [details]);
   useEffect(() => {
     if (!el) return;
     let alive = true;
     let onScreen = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let interval = 1000;
+    const wanted = () => onScreen || pinned.current;
     const poll = async () => {
       timer = undefined;
-      if (!alive || document.hidden || !onScreen) return; // resumed by the observers below
+      if (!alive || document.hidden || !wanted()) return; // resumed by the observers below
       try {
         const r = await get<SystemStats>(`/api/system?since=${last.current}`);
         if (!alive) return;
@@ -41,11 +44,11 @@ function useSystemStats(el: HTMLElement | null) {
       }
       if (alive && timer === undefined) timer = setTimeout(poll, interval);
     };
-    const resume = () => { if (timer === undefined && !document.hidden && onScreen) void poll(); };
+    const resume = () => { if (timer === undefined && !document.hidden && wanted()) void poll(); };
     const pause = () => { if (timer !== undefined) clearTimeout(timer); timer = undefined; };
     const io = new IntersectionObserver((es) => {
       onScreen = es.some((e) => e.isIntersecting);
-      if (onScreen) resume(); else pause();
+      if (wanted()) resume(); else pause();
     });
     io.observe(el);
     const onVis = () => { if (document.hidden) pause(); else resume(); };
@@ -54,65 +57,6 @@ function useSystemStats(el: HTMLElement | null) {
     return () => { alive = false; pause(); io.disconnect(); document.removeEventListener("visibilitychange", onVis); };
   }, [el]);
   return { samples, error };
-}
-
-// ---- formatting ----
-const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
-export function fmtBytes(n: number, digits = 1) {
-  let i = 0, v = n;
-  while (v >= 1024 && i < UNITS.length - 1) { v /= 1024; i++; }
-  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(digits)} ${UNITS[i]}`;
-}
-export const fmtRate = (bps: number) => `${fmtBytes(bps)}/s`;
-/** Network speed in bits, as Task Manager shows it. */
-export function fmtBits(bytesPerS: number) {
-  const b = bytesPerS * 8;
-  if (b < 1000) return `${Math.round(b)} bps`;
-  const u = ["Kbps", "Mbps", "Gbps"];
-  let v = b / 1000, i = 0;
-  while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; }
-  return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
-}
-export function fmtUptime(s: number) {
-  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-  return d ? `${d}d ${h}h ${m}m` : h ? `${h}h ${m}m` : `${m}m`;
-}
-const pct = (v: number) => `${Math.round(v)}%`;
-
-// ---- graph ----
-type Series = { values: number[]; color: string; fill?: boolean };
-/** A gap longer than this between two samples (the widget was off screen) breaks the line. */
-const GAP_MS = 3500;
-
-/** SVG path data for one series in a 100 x 100 box, split into runs where samples are missing. */
-function linePaths(times: number[], values: number[], x: (t: number) => number, y: (v: number) => number) {
-  const runs: string[][] = [];
-  for (let i = 0; i < times.length; i++) {
-    if (i === 0 || times[i] - times[i - 1] > GAP_MS) runs.push([]);
-    runs[runs.length - 1].push(`${x(times[i]).toFixed(2)},${y(values[i]).toFixed(2)}`);
-  }
-  return runs.filter((r) => r.length > 1);
-}
-
-/** A Task Manager-style area graph over the last WINDOW_MS. `max` null = scale to the data. */
-function Graph({ times, series, max, height, label }: { times: number[]; series: Series[]; max: number | null; height: number; label: string }) {
-  const end = times[times.length - 1] ?? 0, start = end - WINDOW_MS;
-  const top = max ?? Math.max(1, ...series.flatMap((s) => s.values)) * 1.15;
-  const x = (t: number) => ((t - start) / WINDOW_MS) * 100;
-  const y = (v: number) => 100 - clampN(v / top, 0, 1) * 100;
-  const color = series[0]?.color ?? "var(--text-muted)";
-  return (
-    <svg className="sys-graph" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={label}
-      style={{ height, borderColor: `color-mix(in srgb, ${color} 45%, transparent)` }}>
-      {[25, 50, 75].map((g) => <line key={g} x1="0" x2="100" y1={g} y2={g} className="sys-grid" vectorEffect="non-scaling-stroke" />)}
-      {series.map((s, k) => linePaths(times, s.values, x, y).map((run, j) => (
-        <g key={`${k}-${j}`}>
-          {s.fill !== false && <polygon points={`${run[0].split(",")[0]},100 ${run.join(" ")} ${run[run.length - 1].split(",")[0]},100`} style={{ fill: `color-mix(in srgb, ${s.color} 18%, transparent)` }} />}
-          <polyline points={run.join(" ")} fill="none" style={{ stroke: s.color }} strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-        </g>
-      )))}
-    </svg>
-  );
 }
 
 /** One line of the live strip: values already scaled to 0–100. */
@@ -133,7 +77,7 @@ function LiveStrip({ times, lines, height, onPick }: { times: number[]; lines: S
         {lines.map((l) => {
           const body = <><i style={{ background: l.color }} /><span className="sys-lg-k">{l.label}</span><span className="mono sys-lg-v">{l.value}</span></>;
           return onPick && l.target
-            ? <button key={l.key} type="button" className="sys-lg" data-strip={l.key} onClick={() => onPick(l.target!)}>{body}</button>
+            ? <button key={l.key} type="button" className="sys-lg" data-strip={l.key} aria-haspopup="dialog" onClick={() => onPick(l.target!)}>{body}</button>
             : <span key={l.key} className="sys-lg" data-strip={l.key}>{body}</span>;
         })}
       </div>
@@ -149,13 +93,6 @@ function LiveStrip({ times, lines, height, onPick }: { times: number[]; lines: S
   );
 }
 
-const C = { cpu: "var(--source-blue)", mem: "var(--source-purple)", disk: "var(--source-green)", net: "var(--source-orange)", sens: "var(--source-teal)", tx: "var(--source-pink)", gpu: "var(--source-yellow)" };
-
-type Item = {
-  key: string; title: string; value: string; sub?: string; color: string;
-  series: Series[]; max: number | null; stats: [string, string][];
-};
-
 /** Network floor for the strip's scale, so an idle link stays a flat line instead of noise. 1 Mbps in bytes/s. */
 const NET_FLOOR = 125_000;
 
@@ -163,11 +100,13 @@ const NET_FLOOR = 125_000;
  * Server status. Wide widgets (v1.11.0) show every part at once like Windows Resource Monitor: one
  * cell per part with its own one-minute graph, current value and key numbers. Narrow widgets show the
  * live strip (v1.10.0), all parts in one small chart, plus plain text rows for what it leaves out.
+ * A click on any part opens its details (v1.13.0), with an htop-like process list for CPU and memory.
  */
 export function ServerStatus() {
   const { width, height, fullscreen } = useWidget();
   const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const { samples, error } = useSystemStats(el);
+  const [open, setOpen] = useState<string | null>(null);
+  const { samples, error } = useSystemStats(el, open !== null);
   const s = samples[samples.length - 1];
   if (!s) {
     return (
@@ -233,6 +172,10 @@ export function ServerStatus() {
     });
   }
 
+  const shown = items.find((i) => i.key === open);
+  if (open && !shown) setOpen(null); // the disk or link went away
+  const detail = shown && <ServerDetail item={shown} samples={samples} error={error} onClose={() => setOpen(null)} />;
+
   // ---- the live strip ----
   const lines: StripLine[] = [
     { key: "cpu", label: "CPU", value: pct(s.cpu.pct), color: C.cpu, values: samples.map((x) => x.cpu.pct), target: "cpu" },
@@ -267,21 +210,23 @@ export function ServerStatus() {
     // Phone cards without a set height (0) grow with their content: a fixed strip and every row.
     const auto = height <= 46;
     const stripH = auto ? 72 : clampN(Math.round(bodyH * 0.4), 36, 120);
-    const room = auto ? rows.length * 24 : bodyH - stripH - legendRows * 18 - 8;
-    const showRows = rows.length > 0 && room >= 24;
+    const rowH = auto ? 36 : 24; // on a phone the rows are finger-sized
+    const room = auto ? rows.length * rowH : bodyH - stripH - legendRows * 18 - 8;
+    const showRows = rows.length > 0 && room >= rowH;
     return (
       <div ref={setEl} className="sys sys-narrow">
-        <LiveStrip times={times} lines={lines} height={showRows ? stripH : clampN(bodyH - legendRows * 18 - 6, 36, 400)} />
+        <LiveStrip times={times} lines={lines} height={showRows ? stripH : clampN(bodyH - legendRows * 18 - 6, 36, 400)} onPick={setOpen} />
         {showRows && (
           <div className="sys-rows" aria-label="Server parts">
-            {rows.slice(0, Math.max(1, Math.floor(room / 24))).map((it) => (
-              <div key={it.key} className="sys-row" data-sys={it.key.split(":")[0]}>
+            {rows.slice(0, Math.max(1, Math.floor(room / rowH))).map((it) => (
+              <button key={it.key} type="button" className="sys-row" data-sys={it.key.split(":")[0]} style={{ height: rowH }} aria-haspopup="dialog" onClick={() => setOpen(it.key)}>
                 <span className="ellipsis">{it.title}</span>
                 <span className="mono ellipsis sys-row-v">{it.value}{it.sub ? ` ${it.sub}` : ""}</span>
-              </div>
+              </button>
             ))}
           </div>
         )}
+        {detail}
       </div>
     );
   }
@@ -305,10 +250,12 @@ export function ServerStatus() {
     <div ref={setEl} className="sys sys-all scroll" data-cols={cols}>
       <div className="sys-cells" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: GAP }}>
         {items.map((it) => (
-          <section key={it.key} className="sys-cell" data-sys={it.key.split(":")[0]} data-sys-cell={it.key} aria-label={it.title} style={{ height: cellH }}>
+          <section key={it.key} className="sys-cell" data-sys={it.key.split(":")[0]} data-sys-cell={it.key} aria-label={it.title} style={{ height: cellH }}
+            onClick={() => setOpen(it.key)}>
             <div className="sys-head">
               <i className="sys-swatch" style={{ background: it.color }} />
-              <span className="sys-title ellipsis">{it.title}</span>
+              {/* The whole cell takes the click; this is the same for the keyboard and screen readers. */}
+              <button type="button" className="sys-title ellipsis" aria-haspopup="dialog">{it.title}</button>
               <span className="sys-cell-val mono ellipsis">{it.value}{it.sub ? <span className="caption"> {it.sub}</span> : null}</span>
             </div>
             <Graph times={times} series={it.series} max={it.max} height={graphH} label={`${it.title}, last minute`} />
@@ -321,6 +268,7 @@ export function ServerStatus() {
         ))}
       </div>
       {error && <div className="caption" style={{ color: "var(--role-red)" }}>Updates paused: {error}</div>}
+      {detail}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { focusables, placeNear, useLayer } from "./popup";
+import { cx } from "../lib/util";
 
 export function Segmented<T extends string>({ value, options, onChange, label }: {
   value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string;
@@ -69,8 +70,10 @@ export function Popover({ onClose, children, style, className, label, float, anc
   return <div ref={ref} className={`popover ${className ?? ""}`} style={style} role="dialog" aria-label={label} onPointerDown={(e) => e.stopPropagation()}>{children}</div>;
 }
 
-export function Dialog({ title, children, footer, onClose, role = "dialog", width }: {
-  title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; role?: "dialog" | "alertdialog"; width?: number;
+export function Dialog({ title, head, children, footer, onClose, role = "dialog", width, className }: {
+  title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; role?: "dialog" | "alertdialog"; width?: number; className?: string;
+  /** In place of the plain title line. */
+  head?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const onTop = useLayer(onClose);
@@ -90,7 +93,7 @@ export function Dialog({ title, children, footer, onClose, role = "dialog", widt
   }, [onTop]);
   return createPortal(
     <div className="scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={ref} className="dialog" role={role} aria-modal="true" aria-label={title} style={width ? { width: `min(${width}px, 100%)` } : undefined}
+      <div ref={ref} className={cx("dialog", className)} role={role} aria-modal="true" aria-label={title} style={width ? { width: `min(${width}px, 100%)` } : undefined}
         onKeyDown={(e) => {
           // Enter in a one-line field confirms the dialog (its primary button), unless the field handled it.
           const t = e.target as HTMLElement;
@@ -101,7 +104,7 @@ export function Dialog({ title, children, footer, onClose, role = "dialog", widt
           if (btn) { e.preventDefault(); btn.click(); }
         }}>
         <div className="d-body scroll">
-          <h2>{title}</h2>
+          {head ?? <h2>{title}</h2>}
           {children}
         </div>
         {footer && <div className="d-foot">{footer}</div>}

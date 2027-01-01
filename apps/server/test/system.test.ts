@@ -1,7 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import type { SystemProcesses } from "@pd/shared";
 import { SystemMonitor } from "../src/system/monitor.js";
+import { ProcessReader } from "../src/system/processes.js";
 import { makeApp, tmpDir } from "./helpers.js";
 
 /** A fake host: /proc, /sys and / laid out like Ubuntu with one NVMe disk, LVM, a SATA data disk and a fan. */
@@ -184,6 +186,82 @@ describe("Server status: host statistics", () => {
     const later = (await app.inject({ url: `/api/system?since=${j.samples[0].t}` })).json();
     expect(later.samples).toHaveLength(0);
     expect(logs.some((l) => l.includes("/api/system"))).toBe(false);
+    await app.close();
+  });
+});
+
+describe("Server status: process list", () => {
+  /** /proc/<pid>/stat with the fields the reader uses; the folder belongs to whoever runs the test. */
+  async function proc(h: { proc: string }, pid: number, name: string, o: { ticks: number; pages?: number; start?: number; flags?: number }) {
+    await fs.mkdir(`${h.proc}/${pid}`, { recursive: true });
+    const f = ["S", 1, pid, pid, 0, -1, o.flags ?? 0x400000, 0, 0, 0, 0, o.ticks - 1, 1, 0, 0, 20, 0, 3, 0, o.start ?? 100, 99999999, o.pages ?? 0, 0];
+    await fs.writeFile(`${h.proc}/${pid}/stat`, `${pid} (${name}) ${f.join(" ")}\n`);
+  }
+  async function host() {
+    const h = await fakeHost();
+    const uid = (await fs.stat(h.proc)).uid;
+    await fs.writeFile(`${h.root}/etc/passwd`, `daemon:x:60001:1::/:/bin/sh\nsomeone:x:${uid}:${uid}::/home/someone:/bin/bash\n`);
+    await proc(h, 2, "kthreadd", { ticks: 5, flags: 0x208040 });
+    await proc(h, 3, "kswapd0", { ticks: 100, flags: 0x20a840 });
+    await proc(h, 500, "node", { ticks: 1000, pages: 2560 });
+    await proc(h, 501, "tmux: server (1)", { ticks: 50, pages: 10 });
+    // What must never leave the server.
+    await fs.writeFile(`${h.proc}/500/cmdline`, "node\0--token=SECRET\0");
+    return h;
+  }
+  const byPid = (l: SystemProcesses, pid: number) => l.rows.find((r) => r.pid === pid);
+
+  it("gives CPU % of one core between two readings, memory, CPU time, user and short name", async () => {
+    const h = await host();
+    const r = new ProcessReader(h, 2000);
+    const a = r.get(0);
+    // Folders without a stat file (1 and 42 in the fake host) count as just ended. Kernel threads at rest are only counted.
+    expect(a).toMatchObject({ ready: false, total: 4, kernelIdle: 2 });
+    expect(a.rows.map((x) => [x.pid, x.cpu])).toEqual([[500, null], [501, null]]);
+
+    await proc(h, 500, "node", { ticks: 1300, pages: 2560 }); // 300 ticks = 3 s of CPU in 2 s
+    await proc(h, 3, "kswapd0", { ticks: 120, flags: 0x20a840 });
+    await proc(h, 501, "reused", { ticks: 10, start: 9000 }); // the pid now belongs to another process
+    await proc(h, 777, "fresh", { ticks: 40, start: 9001 });
+    const b = r.get(2000);
+    expect(b).toMatchObject({ ready: true, total: 5, kernelIdle: 1 });
+    const page = byPid(b, 500)!.mem / 2560;
+    expect([4096, 16384, 65536]).toContain(page);
+    expect(byPid(b, 500)).toEqual({ pid: 500, user: "someone", name: "node", cpu: 150, mem: 2560 * page, time: 13 });
+    expect(byPid(b, 3)).toMatchObject({ name: "kswapd0", cpu: 10, mem: 0, kernel: true });
+    expect(byPid(b, 501)).toMatchObject({ name: "reused", cpu: 5 });
+    expect(byPid(b, 777)).toMatchObject({ cpu: 20 });
+    expect(a.rows.find((x) => x.pid === 501)?.name).toBe("tmux: server (1)");
+    r.stop();
+  });
+
+  it("shares a reading between requests close together and forgets it when nobody asks", async () => {
+    const h = await host();
+    const r = new ProcessReader(h, 2000, 30);
+    const a = r.get(0);
+    expect(r.get(400)).toBe(a);
+    const b = r.get(1000); // the first reading has no CPU figures, so the second may follow early
+    expect(b.ready).toBe(true);
+    expect(r.get(2000)).toBe(b);
+    expect(r.get(2600)).not.toBe(b);
+    await new Promise((done) => setTimeout(done, 80));
+    expect(r.get(5000).ready).toBe(false);
+    r.stop();
+  });
+
+  it("GET /api/system/processes: needs the login, stays out of the log and never sends command lines", async () => {
+    const h = await host();
+    const { app, logs } = await makeApp({ hostPaths: h, loginPassword: "correct horse" });
+    expect((await app.inject({ url: "/api/system/processes" })).statusCode).toBe(401);
+    const login = await app.inject({ method: "POST", url: "/api/login", payload: { password: "correct horse" } });
+    const cookie = String(login.headers["set-cookie"]).split(";")[0];
+    logs.length = 0;
+    const res = await app.inject({ url: "/api/system/processes", headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.json().rows.map((x: { name: string }) => x.name)).toContain("node");
+    expect(res.body).not.toContain("SECRET");
+    expect(logs).toEqual([]);
     await app.close();
   });
 });

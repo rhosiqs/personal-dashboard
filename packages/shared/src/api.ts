@@ -94,6 +94,26 @@ export type SystemSample = {
 export type SystemVolume = { mount: string; fs: string; total: number; used: number; avail: number };
 export type SystemStats = { intervalMs: number; samples: SystemSample[]; error?: string };
 
+/** One process of the host. `cpu` is % of one core (4 busy cores = 400), null until there are two readings. */
+export type SystemProcess = {
+  pid: number; user: string; name: string; cpu: number | null;
+  /** Resident memory in bytes, shared pages included, so the rows add up to more than the memory in use. */
+  mem: number;
+  /** CPU time used since the process started, in seconds. */
+  time: number;
+  /** One of the kernel's own threads. */
+  kernel?: boolean;
+};
+export type SystemProcesses = {
+  intervalMs: number;
+  /** False for the first reading, which has no CPU figures yet. */
+  ready: boolean;
+  total: number;
+  /** Kernel threads that used no CPU: counted in `total`, not listed. */
+  kernelIdle: number;
+  rows: SystemProcess[];
+};
+
 /** One TickTick focus session (pomodoro or stopwatch "timing"), normalised by the server. Seconds. */
 export type FocusRecord = {
   id: string;

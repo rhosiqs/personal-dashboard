@@ -349,6 +349,15 @@ A month grid next to the agenda-style Calendar. Same iCal data as Calendar throu
 
 Groups with a `label` name; links are 32 px chips: 24 px badge (`radius-sm`, link colour as a `note-*` fill, default `line`; letter or emoji, 12 px 600) + title 13 px on a `raised` chip. Edit mode: chips get a grip on hover and drag within and between groups. Minimum size: badge-only grid.
 
+### Server status
+
+- Wide: one cell per part (CPU, memory, each disk, each link, fans) with a one-minute graph. Small: one live strip with a legend, and text rows for the rest.
+- **Details** (v1.13.0): a click on a cell, legend entry or row opens a dialog. The whole cell is the target (hover: `raised`); its title is the button for the keyboard. Head: swatch, name, current value, close.
+  - CPU and Memory, 880 px: graph beside the bars (one per thread; in use, cached, available, swap), then the process list. Graph and bars stay in view while the list scrolls.
+  - Process list: 22 px rows, sortable headers with an arrow on the active one, zeros and kernel threads in muted text, 100 rows before "Show all". Below 640 px: PID, CPU %, memory and name only, and the dialog scrolls as one.
+  - Disks, links and fans, 640 px: larger graphs with the peak of the last minute, totals, volumes and temperatures as bars.
+  - Nothing in the details changes the server.
+
 ### Sticky notes
 
 Board fill `ink`. Notes absolutely positioned, `radius-sm`, overlay shadow, `note-*` fill, `text` on top, 12/17 body. Pin icon top-right when pinned (pinned notes always above unpinned). Resize grip bottom-right at 50 % opacity.

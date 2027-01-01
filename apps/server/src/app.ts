@@ -12,6 +12,7 @@ import { registerCalendarRoutes, registerTickTickRoutes } from "./routes/integra
 import { CalendarService } from "./calendar/service.js";
 import { TickTickClient } from "./ticktick/client.js";
 import { hostPathsFromEnv, SystemMonitor } from "./system/monitor.js";
+import { ProcessReader } from "./system/processes.js";
 import { registerMcp } from "./mcp/server.js";
 import { BackupService, backupFileName, buildBackup, WARNING } from "./backup/backup.js";
 
@@ -35,8 +36,8 @@ export async function buildApp(cfg: Config, opts: { log?: (line: string) => void
   const log = opts.log ?? ((l: string) => process.stdout.write(`${l}\n`));
   app.addHook("onResponse", async (req, reply) => {
     const p = req.url.split("?")[0];
-    // The Server status widget polls every 2 s: log only its failures.
-    if (p === "/api/system" && reply.statusCode < 400) return;
+    // The Server status widget polls every 1 to 2 s: log only its failures.
+    if ((p === "/api/system" || p === "/api/system/processes") && reply.statusCode < 400) return;
     log(`${new Date().toISOString()} ${req.method} ${p} ${reply.statusCode} ${reply.elapsedTime.toFixed(0)}ms`);
   });
 
@@ -85,12 +86,19 @@ export async function buildApp(cfg: Config, opts: { log?: (line: string) => void
   registerMcp(app, store, ticktick, cfg);
 
   // Host statistics (Server status widget). Sampling runs only while someone is looking.
-  const system = new SystemMonitor(cfg.hostPaths ?? hostPathsFromEnv());
+  const hostPaths = cfg.hostPaths ?? hostPathsFromEnv();
+  const system = new SystemMonitor(hostPaths);
   app.get<{ Querystring: { since?: string } }>("/api/system", async (req, reply) => {
     reply.header("cache-control", "no-store");
     return system.get(Number(req.query.since) || 0);
   });
-  app.addHook("onClose", async () => { system.stop(); });
+  // Read only on request, so only while a CPU or Memory detail is open.
+  const processes = new ProcessReader(hostPaths);
+  app.get("/api/system/processes", async (_req, reply) => {
+    reply.header("cache-control", "no-store");
+    return processes.get();
+  });
+  app.addHook("onClose", async () => { system.stop(); processes.stop(); });
 
   const backup = new BackupService(store, () => { calendar.clear(); ticktick.invalidate(); });
   app.get<{ Querystring: { secrets?: string } }>("/api/export", async (req, reply) => {
